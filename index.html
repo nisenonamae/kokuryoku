@@ -24,6 +24,20 @@ button,input{font:inherit;color:inherit}
 .wrap{max-width:760px;margin:0 auto;padding:1.1rem 1rem 2rem}
 .num{font-variant-numeric:tabular-nums}
 .up{color:var(--ok)} .down{color:var(--shu)}
+/* 国の計算(国の領土 × 国の支配) */
+.nat{border:1px solid var(--rule);border-radius:6px;background:#fff;padding:.55rem .75rem .65rem;margin:0 0 .7rem}
+.nat-eq{display:flex;flex-wrap:wrap;align-items:baseline;gap:.15rem .4rem;font-size:.84rem;color:var(--sub)}.nat-eq b{color:var(--ink);font-size:1.05rem;font-variant-numeric:tabular-nums}
+.nat-row{display:grid;grid-template-columns:3.2rem 1fr;gap:.5rem;align-items:start;margin-top:.45rem}
+.nat-row>span{font-size:.78rem;color:var(--sub);padding-top:.1rem}
+.nbar{display:flex;height:16px;border-radius:4px;overflow:hidden;background:#EFEAE0}
+.nbar i{display:block;height:100%;border-right:1.5px solid #fff;min-width:0}.nbar i:last-child{border-right:none}
+.nbar i.prog{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.75) 0 3px,transparent 3px 6px)}
+.nmarks{display:flex;height:18px;margin-top:.15rem}.nmarks span{display:flex;justify-content:center;overflow:hidden;min-width:0}
+.nmk{width:16px;height:16px;color:var(--c);display:grid;place-items:center}.nmk svg{width:15px;height:15px}
+.ngauge{position:relative;height:6px;border-radius:3px;background:#EFEAE0;margin-bottom:.3rem}.ngauge b{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--ink)}
+.nat-empty{font-size:.76rem;color:var(--sub);margin:.15rem 0 0}
+.nat-n{font-size:.72rem;color:var(--sub);margin:.35rem 0 0;line-height:1.5}
+
 
 /* 見出し(省アプリと同じ形) */
 .mast{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;padding-bottom:.6rem;border-bottom:2px solid var(--ink);margin-bottom:1rem}
@@ -238,7 +252,7 @@ nav.tabs button[aria-selected="true"]{color:var(--ink);box-shadow:inset 0 3px 0 
 "use strict";
 /* 国力年報:毎朝の集計(docs/data/stats.json)を、非公開のリポジトリからトークンで読み、盤面に描く。
    図はすべて SVG で自前に描く(外の図の道具は使わない) */
-const APP_VERSION = "2026-10-22 k13";
+const APP_VERSION = "2026-12-01 k14";
 const KEY_CONN = "kokuryoku-conn", KEY_CACHE = "kokuryoku-cache", KEY_TAB = "kokuryoku-tab", KEY_CMP = "kokuryoku-cmp", KEY_RANGE = "kokuryoku-range";
 const STATS_PATH = "docs/data/stats.json";
 const GOV_PATH = "roadmap/gov/governance.json";   // 統治の計算の結果(行軍表が書き出す)
@@ -488,6 +502,38 @@ function renderMast(d){
   else $("era").innerHTML = '<small id="stamp">' + esc(d.generated_at || "") + " 時点</small>";
 }
 
+const MIN_GLYPH = {
+  N高: '<path d="M7 18V6l10 12V6"/>', サイエンス: '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.8 3h10.4a2 2 0 0 0 1.8-3l-5-9V3"/><path d="M7.5 15h9"/>', 人間: '<circle cx="12" cy="7" r="3.2"/><path d="M5 21c0-4 3-7 7-7s7 3 7 7"/>',
+  健康: '<path d="M3 12h4l2-4 3 8 2-4h7"/>', 動画作成: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z" fill="currentColor"/>', 受験: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r=".8" fill="currentColor"/>',
+  古典: '<path d="M7 4h10v16H7z"/><path d="M5 4h4M15 4h4M5 20h4M15 20h4M10 9h4M10 13h4"/>', 外交: '<circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c2.5 2.5 2.5 13.5 0 16M12 4c-2.5 2.5-2.5 13.5 0 16"/>',
+  娯楽: '<rect x="3" y="8" width="18" height="9" rx="4.5"/><path d="M8 10.5v4M6 12.5h4"/><circle cx="15.5" cy="11.5" r=".9" fill="currentColor"/><circle cx="17.5" cy="13.7" r=".9" fill="currentColor"/>',
+  家族: '<path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-5h4v5"/>', 教養: '<path d="M3 6c3-1 6-1 9 1 3-2 6-2 9-1v13c-3-1-6-1-9 1-3-2-6-2-9-1z"/><path d="M12 7v13"/>',
+  数学: '<path d="M3 13l3-1 3 7 5-15h7"/>', 日本語: '<path d="M9 5H6v7M15 19h3v-7"/>', 未来: '<path d="M12 3l2.6 6 6.4.3-5 4.2 1.6 6.5L12 16.5 6.4 20 8 13.5 3 9.3 9.4 9z"/>',
+  社会: '<path d="M3 9l9-5 9 5M5 9v9M10 9v9M14 9v9M19 9v9M3 20h18"/>', やる気: '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-6 1 2 2 2 2 2 0-3 1-5 2-7z"/>',
+  経済: '<circle cx="12" cy="12" r="8.5"/><path d="M9 7.5l3 4 3-4M12 11.5v5.5M9 12.5h6M9 15h6"/>', 英語: '<path d="M4 5h16v11H10l-4 4v-4H4z"/><path d="M9.6 13.6l2.4-6 2.4 6M10.5 11.6h3"/>',
+  運営: '<path d="M4 7h9M17 7h3M4 17h4M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>', 防衛: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/>'
+};
+const natMark = tag => { const g = MIN_GLYPH[tagOf(tag)]; return g ? '<span class="nmk" style="--c:' + colorOf(tag) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + g + "</svg></span>" : ""; };
+/* 国の計算:国力 = 国の領土(土地 × 重要度の合計)× 国の支配 ÷ 100。帯の色は省の色、クリア中の土地は斜線 */
+function natHtml(d){
+  const N = d.national; if (!N || !N.ministries) return "";
+  const ms = Object.entries(N.ministries).map(([t, v]) => Object.assign({ tag: t }, v));
+  const L = ms.filter(x => (x.held_v || 0) + (x.partial_v || 0) > 0).sort((a, b) => (b.land || 0) - (a.land || 0));
+  const lt = L.reduce((a, x) => a + (x.held_v || 0) + (x.partial_v || 0), 0);
+  const D = ms.filter(x => (x.share || 0) > 0).sort((a, b) => b.share - a.share);
+  const nm = t => esc(nameOfTag(tagOf(t)));
+  const marks = (arr, val, tot) => '<div class="nmarks">' + arr.map(x => '<span style="width:' + (val(x) / tot * 100).toFixed(2) + '%">' + (val(x) / tot > 0.06 ? natMark(x.tag) : "") + "</span>").join("") + "</div>";
+  const landBar = lt > 0 ? '<div class="nbar">' + L.map(x => (x.held_v > 0 ? '<i title="' + nm(x.tag) + " " + x.held_v.toFixed(1) + '" style="width:' + (x.held_v / lt * 100).toFixed(2) + "%;background-color:" + colorOf(x.tag) + '"></i>' : "") +
+      (x.partial_v > 0 ? '<i class="prog" title="' + nm(x.tag) + " クリア中 " + x.partial_v.toFixed(1) + '" style="width:' + (x.partial_v / lt * 100).toFixed(2) + "%;background-color:" + colorOf(x.tag) + '"></i>' : "")).join("") + "</div>" + marks(L, x => (x.held_v || 0) + (x.partial_v || 0), lt)
+    : '<div class="nbar"></div><p class="nat-empty">まだ土地がありません。STAGEをクリアするか、クリア条件を進めると、ここに省の色で積もります。</p>';
+  const cap = Math.max(100, N.cap || 100), dv = N.dominance || 0;
+  const domBar = D.length ? '<div class="ngauge"><b style="width:' + Math.min(100, dv / cap * 100).toFixed(2) + '%"></b></div><div class="nbar" style="height:12px">' + D.map(x => '<i title="' + nm(x.tag) + " " + Math.round(x.share * 100) + '%" style="width:' + (x.share * 100).toFixed(2) + "%;background-color:" + colorOf(x.tag) + ";opacity:" + (0.35 + 0.65 * Math.min(1, (x.dominance || 0) / 100)).toFixed(2) + '"></i>').join("") + "</div>" + marks(D, x => x.share, 1)
+    : '<div class="nbar"></div>';
+  return '<div class="nat"><div class="nat-eq">国力 =<span>国の領土</span><b>' + (N.territory || 0).toFixed(1) + "</b>×<span>国の支配</span><b>" + dv.toFixed(1) + "</b>÷ 100 =<b>" + (N.power || 0).toFixed(1) + "</b><span>(名目)</span></div>" +
+    '<div class="nat-row"><span>領土</span><div>' + landBar + "</div></div>" +
+    '<div class="nat-row"><span>支配</span><div>' + domBar + "</div></div>" +
+    '<p class="nat-n">領土の帯は省ごとの「土地 × 重要度」(斜線はクリア中の分)。支配の帯は、国の支配を作っているタスクの省ごとの割合で、薄いほどその省のタスクが定着していない。どの省の土地にも、国の支配がまとめて掛かる。</p></div>';
+}
 /* 国力のタブ:三つの柱・国力の推移・動いた省 */
 function powerTab(d){
   const sub = lsGet(KEY_PSUB, "推移");
@@ -512,7 +558,7 @@ function powerTab(d){
         (hs.length > 2 ? spark(hs, { area: true, cls: "psp", w: 200, h: 26 }) : "") +
         '<div class="s">実績 ' + (+P.実績).toFixed(1) + " × 統治 " + Math.round(P.統治) + "% × 信用 " + Math.round(P.信用) + "%</div></div>"; })()
       : '<div class="pillar wait"><h2>威信</h2><div class="v num">—</div><div class="s">偉業と約束の実績 × 統治 × 信用</div><div class="parts"><span>準備中</span></div></div>') +
-    "</div>" + subSw;
+    "</div>" + natHtml(d) + subSw;
   // 国力の推移
   const r = lsGet(KEY_RANGE, { mode: "30" });
   h += '<section class="sect"><h3>国力の推移</h3><div class="chips" data-chips="range">' +
@@ -710,9 +756,10 @@ function formulaHtml(){
   const eq = t => '<pre class="eq">' + esc(t) + "</pre>", note = t => '<p class="fx-n">' + t + "</p>";
   const tbl = (head, rows) => '<table class="fx-t"><thead><tr>' + head.map(x => "<th>" + esc(x) + "</th>").join("") + "</tr></thead><tbody>" + rows.map(r => "<tr>" + r.map(x => "<td>" + esc(x) + "</td>").join("") + "</tr>").join("") + "</tbody></table>";
   return '<div class="fx-top"><button type="button" class="linkbtn" data-fx-close>‹ 設定にもどる</button><b>計算式</b></div>' +
-    f("国力", eq("省の国力 = 領土 × 支配 × 重要度 ÷ 100\n国力(名目) = すべての省の国力の合計\n国力(実質) = 名目 ÷ 重要度の物価") +
+    f("国力", eq("国力(名目) = 国の領土 × 国の支配 ÷ 100\n国の領土 = すべての省の(領土 × 重要度)の合計\n国の支配 = すべての省のタスクの重ね合わせ(重み = タスクの重み × 重要度 ÷ 重要度の平均)\n省の国力 = その省の領土 × 重要度 × 国の支配 ÷ 100(足すと国力)\n国力(実質) = 名目 ÷ 重要度の物価") +
       tbl(["部品", "中身"], [["領土", "クリアしたSTAGEの土地(そのSTAGEで治めることになったタスクの重み)+ 進行中のSTAGEは進み具合の分"],
-        ["支配", "省のタスクの定着度の重ね合わせ ×(1 − 崩れたタスクの割合)。上限はWAVEのクリアで少しずつ伸びる(伸び率 = そのWAVEで世代が上がったタスクの重み ÷ 省のタスクの重み)"],
+        ["支配(省ごと)", "省のタスクの定着度の重ね合わせ ×(1 − 崩れたタスクの割合)。上限はWAVEのクリアで少しずつ伸びる(伸び率 = そのWAVEで世代が上がったタスクの重み ÷ 省のタスクの重み)。0になるとその省の土地を失う"],
+        ["国の支配", "全部の省のタスクを1つに重ね合わせたもの ×(1 − 崩れたタスクの割合)。上限は省ごとの上限を、その省のタスクの重みの割合で混ぜたもの(2026-12-02から)"],
         ["重要度", "依存(記録から自動で見出した省どうしの結びつき)+ 時勢(下)"],
         ["重要度の物価", "重要度の合計が膨らんだ分。実質国力はこれで割って、膨らみを取り除く"]]) +
       note("要因のタブの割り振りは、2つの日の差を、領土・支配・重要度(タスクまで分けるときは、タスクの点と重要度)にシャープレイ値で分けたもの。")) +
