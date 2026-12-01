@@ -258,6 +258,9 @@ svg text{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 .tri{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;margin-top:.35rem}.tri div{background:var(--sheet);border-radius:12px;padding:.3rem .5rem;font-size:.66rem;color:var(--sub)}.tri b{display:block;font-size:1.05rem;font-weight:800;color:var(--ink)}.tri b.sm{font-size:.8rem;line-height:1.5}
 .scrub{display:flex;align-items:center;gap:.5rem;font-size:.7rem;color:var(--sub);margin-top:.35rem}.scrub input{flex:1;accent-color:var(--ink)}
 .klg{display:flex;flex-wrap:wrap;gap:.15rem .7rem;font-size:.68rem;color:var(--sub);margin:.3rem 0 .1rem}.klg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:.25rem;vertical-align:-1px}.klg b{color:var(--ink)}
+.grp{font-size:.8rem;color:var(--sub);font-weight:800;letter-spacing:.08em;margin:1.3rem .2rem .3rem;display:flex;gap:.6rem;align-items:baseline}.grp small{font-weight:400;letter-spacing:0}
+.ev{display:grid;grid-template-columns:2.6rem 1.4rem 1fr;gap:.45rem;align-items:start;padding:.3rem 0;font-size:.82rem;border-top:1px solid #F0EBE1}.ev:first-of-type{border-top:none}
+.ev .d{color:var(--sub);font-size:.72rem;padding-top:.1rem}.ev .i{width:1.3rem;height:1.3rem;border-radius:50%;color:#fff;display:grid;place-items:center;font-size:.6rem;font-weight:800}
 </style>
 <style>.se-row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.5rem 0;font-size:.86rem}.se-btn{min-width:2.6rem;border:1px solid #bbb;border-radius:999px;background:#fff;padding:.1rem .7rem;font:inherit;cursor:pointer}.se-btn[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}.se-vol{display:flex;align-items:center;gap:.3rem}.se-vol input{width:8rem}</style>
 </head>
@@ -290,7 +293,7 @@ svg text{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 "use strict";
 /* 国力年報:毎朝の集計(docs/data/stats.json)を、非公開のリポジトリからトークンで読み、盤面に描く。
    図はすべて SVG で自前に描く(外の図の道具は使わない) */
-const APP_VERSION = "2026-12-02 k17";
+const APP_VERSION = "2026-12-02 k18";
 const KEY_CONN = "kokuryoku-conn", KEY_CACHE = "kokuryoku-cache", KEY_TAB = "kokuryoku-tab", KEY_CMP = "kokuryoku-cmp", KEY_RANGE = "kokuryoku-range";
 const STATS_PATH = "docs/data/stats.json";
 const GOV_PATH = "roadmap/gov/governance.json";   // 統治の計算の結果(行軍表が書き出す)
@@ -834,8 +837,216 @@ function natBand(d){
   return '<div class="nbar">' + L.map(x => (x.held_v > 0 ? '<i style="width:' + (x.held_v / lt * 100).toFixed(2) + "%;background-color:" + colorOf(x.tag) + '"></i>' : "") + (x.partial_v > 0 ? '<i class="prog" style="width:' + (x.partial_v / lt * 100).toFixed(2) + "%;background-color:" + colorOf(x.tag) + '"></i>' : "")).join("") + "</div>" +
     '<div class="nmarks">' + L.map(x => { const w = ((x.held_v || 0) + (x.partial_v || 0)) / lt; return '<span style="width:' + (w * 100).toFixed(2) + '%">' + (w > 0.07 ? glyphTile(x.tag, 18) : "") + "</span>"; }).join("") + "</div>";
 }
+/* ───── k18 国のすがた・動き・暮らしぶり ───── */
+const natMs = d => Object.entries((d.national || {}).ministries || {}).map(([t, v]) => Object.assign({ tag: t }, v));
+const svgOpen = (W, H) => '<svg class="chart" viewBox="0 0 ' + W + " " + H + '">';
+const wait = (title, sub, msg) => '<section class="sect"><h3>' + title + (sub ? "<small>" + sub + "</small>" : "") + '</h3><div class="empty">' + msg + "</div></section>";
+const hm2m = s => s ? +s.slice(0, 2) * 60 + +s.slice(3, 5) : null;
+function grpHead(t, s){ return '<h2 class="grp">' + t + (s ? "<small>" + s + "</small>" : "") + "</h2>"; }
+
+/* 国の街並み:治めているタスク1つが建物1つ。高さが定着度、新規は足場、落ちたタスクはがれき */
+function cityCard(d){
+  const B = []; natMs(d).forEach(m => { const dt = m.detail || {};
+    (dt.scores || []).forEach(s => B.push({ tag: m.tag, name: s.name, v: +s.score || 0, st: s.status }));
+    (dt.waves || []).filter(w => w.status === "新規").forEach(w => B.push({ tag: m.tag, name: w.name, v: 8 + 4 * (w.done || 0), st: "新規" }));
+    (dt.waves || []).filter(w => w.status === "要再設定").slice(0, 2).forEach(w => B.push({ tag: m.tag, name: w.name, v: 0, st: "落" })); });
+  { let k = 0; for (let i = B.length - 1; i >= 0; i--) if (B[i].st === "落" && ++k > 6) B.splice(i, 1); }
+  if (!B.length) return wait("国の街並み", "支配", "治めているタスク(進行中より上の維持のタスク)ができると、建物が建ちます。");
+  B.sort((a, b) => (a.st === "落") - (b.st === "落") || b.v - a.v); const show = B.slice(0, 18);
+  const W = CW(), H = 200, base = 168, g0 = 6, bw = Math.min(30, (W - 30 - g0 * (show.length - 1)) / show.length), sc = 1.5;
+  let g = svgOpen(W, H) + '<rect x="0" y="' + base + '" width="' + W + '" height="4" fill="#D8CFBF"/>';
+  [20, 40, 60, 80].forEach(k => { const y = base - k * sc; g += '<line x1="0" x2="' + W + '" y1="' + y + '" y2="' + y + '" stroke="#F0EBE1"/><text x="' + (W - 2) + '" y="' + (y - 2) + '" font-size="7.5" fill="#B4AA9A" text-anchor="end">世代' + k / 20 + "</text>"; });
+  show.forEach((b, i) => { const x = 10 + i * (bw + g0), h = b.v * sc, y = base - h, c = colorOf(b.tag);
+    if (b.st === "新規") g += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" fill="none" stroke="' + c + '" stroke-dasharray="3 2" stroke-width="1.5"/><path d="M' + (x + bw / 2).toFixed(1) + " " + (y - 12).toFixed(1) + " v12 M" + (x + bw / 2 - 7).toFixed(1) + " " + (y - 12).toFixed(1) + ' h14" stroke="#9A9084" stroke-width="1.4"/>';
+    else if (b.st === "落") g += '<path d="M' + x.toFixed(1) + " " + base + " V" + (base - 9) + " l" + (bw * 0.25).toFixed(1) + " -5 l" + (bw * 0.25).toFixed(1) + " 4 l" + (bw * 0.25).toFixed(1) + " -6 l" + (bw * 0.25).toFixed(1) + " 7 V" + base + 'Z" fill="#CFC6B6"/>';
+    else { g += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="' + c + '"><title>' + esc(b.name) + " " + b.v.toFixed(0) + "</title></rect>";
+      for (let fy = y + 6; fy < base - 5; fy += 9) [x + 3, x + bw - 7].forEach(wx => { if (bw > 12) g += '<rect x="' + wx.toFixed(1) + '" y="' + fy.toFixed(1) + '" width="4" height="4" fill="#fff" opacity=".55"/>'; });
+      if (b.st === "熟達") g += '<path d="M' + (x + bw / 2).toFixed(1) + " " + (y - 12).toFixed(1) + ' v12" stroke="' + c + '" stroke-width="1.5"/><path d="M' + (x + bw / 2).toFixed(1) + " " + (y - 12).toFixed(1) + ' l7 3 l-7 3z" fill="#B5432F"/>'; } });
+  const dv = (d.national || {}).dominance || 0, ya = base - dv * sc;
+  g += '<line x1="0" x2="' + W + '" y1="' + ya.toFixed(1) + '" y2="' + ya.toFixed(1) + '" stroke="#26221E" stroke-dasharray="4 3"/><rect x="' + (W - 80) + '" y="' + (ya - 15).toFixed(1) + '" width="76" height="13" rx="6" fill="#26221E"/><text x="' + (W - 75) + '" y="' + (ya - 5.5).toFixed(1) + '" font-size="9" fill="#fff" font-weight="800">国の支配 ' + dv.toFixed(1) + "</text></svg>";
+  return '<section class="sect"><h3>国の街並み<small>建物1つ = 治めているタスク。高さが定着度、足場は立ち上げ中、がれきは落ちたタスク</small></h3>' + g + "</section>";
+}
+/* 城壁:維持のタスクをれんが(幅 = 重み)にして省ごとに組む。ひびは要再設定、点線は立ち上げ中 */
+function wallCard(d){
+  const ms = natMs(d).map(m => { const dt = m.detail || {}, ws = (dt.waves || []).filter(w => !["待機中", "休止中", "達成済み", "アーカイブ", "実験終了"].includes(w.status) && (w.w || 0) > 0);
+    return { m, ws, base: (dt.stage_total || 0) + (dt.inherit_total || 0), h: dt.h || 0 }; }).filter(x => x.ws.length && x.base > 0).sort((a, b) => b.base * (b.m.weight || 1) - a.base * (a.m.weight || 1)).slice(0, 6);
+  if (!ms.length) return "";
+  const W = CW(), WW = W - 46;
+  const one = x => { const sw = x.ws.reduce((a, w) => a + w.w, 0); let xx = 0, g = '<svg class="chart" viewBox="0 0 ' + W + ' 46"><text x="0" y="10" font-size="9" fill="#6E665C">' + esc(nameOfTag(x.m.tag)) + " ・ 維持の効き " + Math.round(x.h * 100) + "%</text>";
+    x.ws.forEach(w => { const bw = w.w / sw * WW, c = colorOf(x.m.tag);
+      if (w.status === "要再設定") g += '<rect x="' + (xx + 1).toFixed(1) + '" y="16" width="' + Math.max(1, bw - 2).toFixed(1) + '" height="22" rx="3" fill="#F7E4DF" stroke="#B5432F"/><path d="M' + (xx + bw * 0.3).toFixed(1) + " 17 l" + (bw * 0.15).toFixed(1) + " 8 l-" + (bw * 0.1).toFixed(1) + " 5 l" + (bw * 0.2).toFixed(1) + ' 8" stroke="#B5432F" fill="none" stroke-width="1.3"/>';
+      else if (w.status === "新規") { const f = Math.min(1, (w.done || 0) / 3); g += '<rect x="' + (xx + 1).toFixed(1) + '" y="16" width="' + Math.max(1, bw - 2).toFixed(1) + '" height="22" rx="3" fill="none" stroke="' + c + '" stroke-dasharray="3 2"/><rect x="' + (xx + 1).toFixed(1) + '" y="' + (16 + 22 * (1 - f)).toFixed(1) + '" width="' + Math.max(1, bw - 2).toFixed(1) + '" height="' + (22 * f).toFixed(1) + '" rx="3" fill="' + c + '" opacity=".55"/>'; }
+      else g += '<rect x="' + (xx + 1).toFixed(1) + '" y="16" width="' + Math.max(1, bw - 2).toFixed(1) + '" height="22" rx="3" fill="' + c + '"><title>' + esc(w.name) + "</title></rect>";
+      xx += bw; });
+    const held = x.base * x.h; return g + '<text x="' + (W - 2) + '" y="32" font-size="11" font-weight="800" text-anchor="end" fill="#26221E">' + held.toFixed(0) + '<tspan font-size="8" fill="#9A9084">/' + x.base.toFixed(0) + "</tspan></text></svg>"; };
+  return '<section class="sect"><h3>城壁<small>れんが = 維持のタスク(幅が重み)。欠けた分だけ、取った土地(右の数)を守れていない</small></h3>' + ms.map(one).join("") + "</section>";
+}
+/* 国民の構成:タスクの段の人口ピラミッド。点線が1週間前 */
+function peopleCard(d){
+  const H = NH(d); if (!H || !H.days.length) return "";
+  const now = H.days[H.days.length - 1].ladder || {}, ago = (H.days[Math.max(0, H.days.length - 8)] || {}).ladder || {}, has7 = H.days.length >= 8;
+  const ranks = ["熟達", "定着", "進行中", "新規", "要再設定"], cols = { 熟達: "#26221E", 定着: "#3D7A55", 進行中: "#7BAF8E", 新規: "#C9DDCF", 要再設定: "#E8B9AE" };
+  const val = (L, k, r) => L[k + ":" + r] || 0, mx = Math.max(1, ...ranks.flatMap(r => ["WAVE", "STAGE"].flatMap(k => [val(now, k, r), val(ago, k, r)])));
+  const W = CW(), cx = W / 2, half = cx - 50, sc = half / mx; let g = svgOpen(W, 152) + '<text x="' + (cx - half / 2) + '" y="10" font-size="9" fill="#6E665C" text-anchor="middle">維持(WAVE)</text><text x="' + (cx + half / 2) + '" y="10" font-size="9" fill="#6E665C" text-anchor="middle">拡大(STAGE)</text>';
+  ranks.forEach((r, i) => { const y = 18 + i * 26, a = val(now, "WAVE", r), b = val(now, "STAGE", r), ga = val(ago, "WAVE", r), gb = val(ago, "STAGE", r);
+    g += '<rect x="' + (cx - 24 - a * sc).toFixed(1) + '" y="' + y + '" width="' + (a * sc).toFixed(1) + '" height="19" rx="4" fill="' + cols[r] + '"/><rect x="' + (cx + 24) + '" y="' + y + '" width="' + (b * sc).toFixed(1) + '" height="19" rx="4" fill="' + cols[r] + '"/>';
+    if (has7) g += '<rect x="' + (cx - 24 - ga * sc).toFixed(1) + '" y="' + y + '" width="' + (ga * sc).toFixed(1) + '" height="19" rx="4" fill="none" stroke="#26221E" stroke-dasharray="2 2" opacity=".5"/><rect x="' + (cx + 24) + '" y="' + y + '" width="' + (gb * sc).toFixed(1) + '" height="19" rx="4" fill="none" stroke="#26221E" stroke-dasharray="2 2" opacity=".5"/>';
+    g += '<text x="' + cx + '" y="' + (y + 13) + '" font-size="9" text-anchor="middle" font-weight="700" fill="#26221E">' + r + '</text><text x="' + (cx - 28 - a * sc).toFixed(1) + '" y="' + (y + 13) + '" font-size="9" text-anchor="end" fill="#6E665C">' + a + '</text><text x="' + (cx + 28 + b * sc).toFixed(1) + '" y="' + (y + 13) + '" font-size="9" fill="#6E665C">' + b + "</text>"; });
+  return '<section class="sect"><h3>国民の構成<small>タスクの段ごとの数' + (has7 ? "。点線が1週間前" : "") + "</small></h3>" + g + "</svg></section>";
+}
+/* 国力の源流:タスク → 省 → 国力 */
+function sourceCard(d){
+  const N = d.national || {}, dom = (N.dominance || 0) / 100, T = [];
+  natMs(d).forEach(m => { const dt = m.detail || {}, I = m.weight || 0;
+    (dt.stages || []).forEach(x => { const v = (x.land || 0) * (x.keep ? 1 : (dt.h || 0)) * I * dom; if (v > 0) T.push({ name: x.name, tag: m.tag, v }); });
+    (dt.waves || []).forEach(x => { const v = (x.land || 0) * I * dom; if (v > 0) T.push({ name: x.name, tag: m.tag, v }); }); });
+  if (!T.length) return "";
+  T.sort((a, b) => b.v - a.v); const top = T.slice(0, 9), rest = T.slice(9).reduce((a, x) => a + x.v, 0); if (rest > 0) top.push({ name: "ほか " + (T.length - 9), tag: null, v: rest });
+  const tot = top.reduce((a, x) => a + x.v, 0), tags = Array.from(new Set(T.map(x => x.tag))), mt = {}; T.forEach(x => mt[x.tag] = (mt[x.tag] || 0) + x.v);
+  const W = CW(), H = 230, gap = 3, ih = H - 20, xL = Math.min(150, W * 0.42), xM = W * 0.66, xR = W - 26;
+  let g = svgOpen(W, H), y = 0; const ty = {};
+  top.forEach(x => { const h = x.v / tot * (ih - gap * (top.length - 1)); ty[x.name + x.tag] = [y, h]; g += '<rect x="0" y="' + y.toFixed(1) + '" width="5" height="' + Math.max(1, h).toFixed(1) + '" fill="' + (x.tag ? colorOf(x.tag) : "#CFC6B6") + '"/><text x="9" y="' + (y + Math.max(h, 9) / 2 + 3).toFixed(1) + '" font-size="8.5" fill="#4A433B">' + esc(String(x.name).slice(0, 14)) + "</text>"; y += h + gap; });
+  const tagsS = tags.sort((a, b) => mt[b] - mt[a]); let ym = 0; const my = {};
+  tagsS.forEach(t => { const h = mt[t] / (tot) * (ih - gap * (tagsS.length - 1)); my[t] = [ym, h, ym]; g += '<rect x="' + xM.toFixed(1) + '" y="' + ym.toFixed(1) + '" width="8" height="' + Math.max(1, h).toFixed(1) + '" rx="2" fill="' + colorOf(t) + '"/><text x="' + (xM + 11).toFixed(1) + '" y="' + (ym + Math.max(h, 9) / 2 + 3).toFixed(1) + '" font-size="9" font-weight="700" fill="#26221E">' + esc(t) + "</text>"; ym += h + gap; });
+  top.forEach(x => { if (!x.tag) return; const [y0, h] = ty[x.name + x.tag], m = my[x.tag], y1 = m[2], h2 = x.v / tot * (ih - gap * (tagsS.length - 1)); m[2] += h2;
+    g += '<path d="M' + xL + " " + y0.toFixed(1) + " C" + ((xL + xM) / 2).toFixed(1) + " " + y0.toFixed(1) + " " + ((xL + xM) / 2).toFixed(1) + " " + y1.toFixed(1) + " " + xM.toFixed(1) + " " + y1.toFixed(1) + " L" + xM.toFixed(1) + " " + (y1 + h2).toFixed(1) + " C" + ((xL + xM) / 2).toFixed(1) + " " + (y1 + h2).toFixed(1) + " " + ((xL + xM) / 2).toFixed(1) + " " + (y0 + h).toFixed(1) + " " + xL + " " + (y0 + h).toFixed(1) + 'Z" fill="' + colorOf(x.tag) + '" opacity=".28"/>';
+    g += '<rect x="5" y="' + y0.toFixed(1) + '" width="' + (xL - 5) + '" height="' + Math.max(1, h).toFixed(1) + '" fill="' + colorOf(x.tag) + '" opacity=".08"/>'; });
+  g += '<rect x="' + xR + '" y="0" width="12" height="' + (ym - gap).toFixed(1) + '" rx="3" fill="#26221E"/><text x="' + (xR + 6) + '" y="' + (H - 4) + '" font-size="9" font-weight="800" text-anchor="middle" fill="#26221E">国力</text>';
+  let yy = 0; tagsS.forEach(t => { const [y0, h] = my[t]; g += '<path d="M' + (xM + 8) + " " + y0.toFixed(1) + " C" + ((xM + xR) / 2).toFixed(1) + " " + y0.toFixed(1) + " " + ((xM + xR) / 2).toFixed(1) + " " + yy.toFixed(1) + " " + xR + " " + yy.toFixed(1) + " L" + xR + " " + (yy + h).toFixed(1) + " C" + ((xM + xR) / 2).toFixed(1) + " " + (yy + h).toFixed(1) + " " + ((xM + xR) / 2).toFixed(1) + " " + (y0 + h).toFixed(1) + " " + (xM + 8) + " " + (y0 + h).toFixed(1) + 'Z" fill="' + colorOf(t) + '" opacity=".35"/>'; yy += h; });
+  return '<section class="sect"><h3>国力の源流<small>国力がどのタスクから、どの省を通って生まれたか</small></h3>' + g + "</svg></section>";
+}
+/* 勢力の変遷:省の国力の順位の入れ替わり */
+function rankCard(d){
+  const H = NH(d); if (!H || H.days.length < 3) return wait("勢力の変遷", "省の国力の順位", "記録が3日分たまると、省の順位の入れ替わりが線で出ます。");
+  const dd = H.days, K = Math.min(8, dd.length), idx = Array.from({ length: K }, (_, i) => Math.round(i * (dd.length - 1) / (K - 1)));
+  const last = dd[dd.length - 1].m || {}, tags = Object.keys(last).filter(t => dd.some(x => ((x.m || {})[t] || [])[3] > 0)).sort((a, b) => (last[b] || [])[3] - (last[a] || [])[3]).slice(0, 6);
+  if (tags.length < 2) return "";
+  const rk = i => { const m = dd[i].m || {}; return tags.slice().sort((a, b) => ((m[b] || [])[3] || 0) - ((m[a] || [])[3] || 0)); };
+  const W = CW(), H2 = 30 + tags.length * 28, X = j => 16 + j * ((W - 60) / (K - 1)), Y = r => 14 + r * 28;
+  let g = svgOpen(W, H2);
+  tags.forEach(t => { const pts = idx.map((i, j) => [X(j), Y(rk(i).indexOf(t))]);
+    g += '<polyline points="' + pts.map(p => p[0].toFixed(1) + "," + p[1]).join(" ") + '" fill="none" stroke="' + colorOf(t) + '" stroke-width="4" stroke-linejoin="round" stroke-linecap="round" opacity=".9"/>' + pts.map(p => '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1] + '" r="3.5" fill="#fff" stroke="' + colorOf(t) + '" stroke-width="2"/>').join("") +
+      glyphSvg(t, X(K - 1) + 8, pts[pts.length - 1][1] - 9, 18); });
+  idx.forEach((i, j) => g += '<text x="' + X(j).toFixed(1) + '" y="' + (H2 - 4) + '" font-size="8" fill="#9A9084" text-anchor="middle">' + md(dd[i].date) + "</text>");
+  return '<section class="sect"><h3>勢力の変遷<small>省の国力の順位の入れ替わり</small></h3>' + g + "</svg></section>";
+}
+/* 国史:毎朝の計算の差から、国の出来事を年表に */
+function chronicleCard(d){
+  const H = NH(d), ev = H ? (H.events || []).slice().reverse() : []; if (!ev.length) return "";
+  const ic = { 版: ["v7", "#26221E"], 節目: ["⚑", "#B07D2A"], 確定: ["✓", "#3D7A55"], 定着: ["定", "#3D7A55"], 熟達: ["熟", "#26221E"], 想定: ["↑", "#2F4F8A"], 失地: ["✕", "#B5432F"], 引き継ぎ: ["↻", "#7C5A1E"] };
+  return '<section class="sect"><h3>国史<small>毎朝の計算から自動でつづる年表</small></h3>' + ev.slice(0, 14).map(e => { const [t, c] = ic[e.kind] || ["・", "#9A9084"];
+    return '<div class="ev"><span class="d">' + md(e.date) + '</span><span class="i" style="background:' + c + '">' + t + "</span><span>" + esc(e.text) + "</span></div>"; }).join("") + "</section>";
+}
+/* あすの国力予報 */
+function forecastCard(d){
+  const F = (d.national || {}).forecast; if (!F) return "";
+  const N = d.national || {}, base = N.power || 0, opts = [["全部やる", F.all, "#3D7A55"], ["半分やる", F.half, "#7BAF8E"], ["やらない", F.none, "#B5432F"]], mx = Math.max(0.01, ...opts.map(o => Math.abs(o[1])));
+  const W = CW(), H = 168, z = 78; let g = svgOpen(W, H) + '<line x1="10" x2="' + (W - 10) + '" y1="' + z + '" y2="' + z + '" stroke="#CFC6B6"/><text x="12" y="' + (z - 5) + '" font-size="9" fill="#9A9084">きょう ' + base.toFixed(1) + "</text>";
+  opts.forEach(([l, v, c], i) => { const x = W * (0.24 + i * 0.27) - 28, h = Math.abs(v) / mx * 56, y = v >= 0 ? z - h : z;
+    g += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="56" height="' + Math.max(2, h).toFixed(1) + '" rx="7" fill="' + c + '"/><text x="' + (x + 28).toFixed(1) + '" y="' + (v >= 0 ? y - 6 : y + h + 13).toFixed(1) + '" font-size="12" font-weight="800" text-anchor="middle" fill="' + c + '">' + sg(v, 2) + '</text><text x="' + (x + 28).toFixed(1) + '" y="' + (H - 4) + '" font-size="9.5" text-anchor="middle" fill="#6E665C">' + l + "</text>"; });
+  return '<section class="sect"><h3>あすの国力予報<small>きょうの分をやったとき、あすの国力がどれだけ動くか</small></h3>' + g + "</svg>" +
+    '<p class="note-s">全部やる = 立ち上げ中・拡大のタスクをきょう1回ずつ。やらない = あと1回空くと要再設定に落ちる維持のタスク ' + (F.fall || 0) + "つの分。</p></section>";
+}
+/* 仕事ぶりの四象限:量 × 質 */
+function qqCard(d){
+  const R = ((d.national || {}).records || []).filter(r => r[2] != null && r[3] != null); if (R.length < 3) return wait("仕事ぶりの四象限", "量 × 質", "チェックで量と質を付けた記録が3回分たまると出ます。");
+  const W = CW(), H = 210, L = 20, T = 8, iw = W - L - 10, ih = H - 36, X = v => L + v / 100 * iw, Y = v => T + ih - v / 100 * ih, last = R[R.length - 1][0];
+  let g = svgOpen(W, H) + '<rect x="' + X(50) + '" y="' + T + '" width="' + (iw / 2) + '" height="' + (ih / 2) + '" fill="#EAF3EC" rx="6"/><rect x="' + L + '" y="' + Y(50) + '" width="' + (iw / 2) + '" height="' + (ih / 2) + '" fill="#F7EAE5" rx="6"/>' +
+    '<line x1="' + X(50) + '" x2="' + X(50) + '" y1="' + T + '" y2="' + (T + ih) + '" stroke="#B9B0A2" stroke-dasharray="3 3"/><line x1="' + L + '" x2="' + (L + iw) + '" y1="' + Y(50) + '" y2="' + Y(50) + '" stroke="#B9B0A2" stroke-dasharray="3 3"/>' +
+    '<text x="' + (L + iw - 4) + '" y="' + (T + 13) + '" font-size="9" text-anchor="end" fill="#3D7A55" font-weight="800">多く・うまく</text><text x="' + (L + 4) + '" y="' + (T + ih - 5) + '" font-size="9" fill="#B5432F" font-weight="800">少なく・雑に</text><text x="' + (L + 4) + '" y="' + (T + 13) + '" font-size="9" fill="#6E665C">少ないが丁寧</text><text x="' + (L + iw - 4) + '" y="' + (T + ih - 5) + '" font-size="9" text-anchor="end" fill="#6E665C">多いが雑</text>' +
+    '<text x="' + (L + iw / 2) + '" y="' + (H - 6) + '" font-size="8.5" text-anchor="middle" fill="#9A9084">量 →(想定 50)</text><text x="2" y="' + (Y(50) + 3) + '" font-size="8.5" fill="#9A9084">質</text>';
+  R.slice(-120).forEach(r => { const isL = r[0] === last; g += '<circle cx="' + X(Math.min(100, r[2])).toFixed(1) + '" cy="' + Y(Math.min(100, r[3])).toFixed(1) + '" r="' + (isL ? 5 : 3.5) + '" fill="' + colorOf(r[1]) + '" opacity="' + (isL ? 1 : 0.45) + '" stroke="#fff" stroke-width="' + (isL ? 1.5 : 0) + '"><title>' + esc(r[6]) + " 量" + r[2] + "・質" + r[3] + "</title></circle>"; });
+  const q = R.reduce((a, r) => a + r[2], 0) / R.length, l = R.reduce((a, r) => a + r[3], 0) / R.length;
+  return '<section class="sect"><h3>仕事ぶりの四象限<small>チェックで付けた量と質(1回1点。大きい点が最後の日)</small></h3>' + g + '</svg><div class="klg"><span>平均 量 <b>' + q.toFixed(0) + "</b> ・ 質 <b>" + l.toFixed(0) + "</b>(" + (q - 50 > l - 50 + 5 ? "量で稼ぐ型" : l - 50 > q - 50 + 5 ? "質で稼ぐ型" : "量と質がつり合っている") + ")</span></div></section>";
+}
+/* 国の一日:済ませた時刻を24時間の時計に */
+function dayClockCard(d){
+  const R = ((d.national || {}).records || []).filter(r => r[4]); if (R.length < 5) return wait("国の一日", "いつ国が動くか", "行軍表で済ませた時刻がたまると出ます。");
+  const bins = Array.from({ length: 24 }, () => ({})); R.forEach(r => { const h = +r[4].slice(0, 2); bins[h][r[1]] = (bins[h][r[1]] || 0) + 1; });
+  const tot = bins.map(b => Object.values(b).reduce((a, x) => a + x, 0)), mx = Math.max(1, ...tot), best = tot.indexOf(Math.max(...tot));
+  const W = CW(), H = 230, cx = W / 2, cy = 112, R0 = 36, R1 = 96;
+  let g = svgOpen(W, H) + '<circle cx="' + cx + '" cy="' + cy + '" r="' + R1 + '" fill="none" stroke="#F0EBE1"/><circle cx="' + cx + '" cy="' + cy + '" r="' + R0 + '" fill="#FBF9F4" stroke="#F0EBE1"/>';
+  [0, 6, 12, 18].forEach(h => { const a = (h * 15 - 90) * Math.PI / 180; g += '<text x="' + (cx + (R1 + 11) * Math.cos(a)).toFixed(1) + '" y="' + (cy + (R1 + 11) * Math.sin(a) + 3).toFixed(1) + '" font-size="9" text-anchor="middle" fill="#9A9084">' + h + "時</text>"; });
+  bins.forEach((b, h) => { let r0 = R0; Object.entries(b).sort((x, y) => y[1] - x[1]).forEach(([tag, n]) => { const r1 = r0 + n / mx * (R1 - R0), a0 = (h * 15 - 90 + 1) * Math.PI / 180, a1 = ((h + 1) * 15 - 90 - 1) * Math.PI / 180;
+    g += '<path d="M' + (cx + r0 * Math.cos(a0)).toFixed(1) + "," + (cy + r0 * Math.sin(a0)).toFixed(1) + " L" + (cx + r1 * Math.cos(a0)).toFixed(1) + "," + (cy + r1 * Math.sin(a0)).toFixed(1) + " A" + r1.toFixed(1) + "," + r1.toFixed(1) + " 0 0 1 " + (cx + r1 * Math.cos(a1)).toFixed(1) + "," + (cy + r1 * Math.sin(a1)).toFixed(1) + " L" + (cx + r0 * Math.cos(a1)).toFixed(1) + "," + (cy + r0 * Math.sin(a1)).toFixed(1) + " A" + r0.toFixed(1) + "," + r0.toFixed(1) + " 0 0 0 " + (cx + r0 * Math.cos(a0)).toFixed(1) + "," + (cy + r0 * Math.sin(a0)).toFixed(1) + 'Z" fill="' + colorOf(tag) + '"/>'; r0 = r1; }); });
+  g += '<text x="' + cx + '" y="' + (cy - 2) + '" font-size="9" text-anchor="middle" fill="#6E665C">いちばん</text><text x="' + cx + '" y="' + (cy + 13) + '" font-size="14" font-weight="800" text-anchor="middle" fill="#26221E">' + best + "時台</text></svg>";
+  return '<section class="sect"><h3>国の一日<small>この60日に済ませた時刻。外に伸びた時間ほど、よく動いている</small></h3>' + g + "</section>";
+}
+/* 国家予算:重要度の割合と、時間を使った割合 */
+function budgetCard(d){
+  const N = d.national || {}, tm = N.time30 || {}, ms = natMs(d), tt = Object.values(tm).reduce((a, x) => a + x, 0); if (tt <= 0) return wait("国家予算", "重要度と時間", "この30日にやったタスクの所要時間がたまると出ます。");
+  const ti = ms.reduce((a, m) => a + (m.weight || 0), 0), rows = ms.map(m => ({ tag: m.tag, imp: (m.weight || 0) / ti * 100, tm: (tm[m.tag] || 0) / tt * 100 })).sort((a, b) => b.imp - a.imp);
+  const top = rows.filter(r => r.tm > 0.5 || r.imp > 6).slice(0, 8), mx = Math.max(...top.map(r => Math.max(r.imp, r.tm)));
+  const W = CW(), cx = W * 0.5, half = W * 0.5 - 70; let g = svgOpen(W, 22 + top.length * 25) + '<text x="' + (cx - 6) + '" y="10" font-size="8.5" text-anchor="end" fill="#9A9084">重要度の割合</text><text x="' + (cx + 6) + '" y="10" font-size="8.5" fill="#9A9084">使った時間の割合</text>';
+  top.forEach((r, i) => { const y = 18 + i * 25, c = colorOf(r.tag), dlt = r.tm - r.imp, lab = dlt >= 4 ? "多め" : dlt <= -4 ? "少なめ" : "つり合い", lc = dlt >= 4 ? "#B07D2A" : dlt <= -4 ? "#B5432F" : "#3D7A55";
+    g += '<text x="0" y="' + (y + 12) + '" font-size="9.5" font-weight="700" fill="#26221E">' + esc(r.tag) + '</text><rect x="' + (cx - 1 - r.imp / mx * half).toFixed(1) + '" y="' + y + '" width="' + (r.imp / mx * half).toFixed(1) + '" height="16" rx="4" fill="' + c + '" opacity=".35"/><rect x="' + (cx + 1) + '" y="' + y + '" width="' + (r.tm / mx * half).toFixed(1) + '" height="16" rx="4" fill="' + c + '"/><text x="' + (cx + 5 + r.tm / mx * half).toFixed(1) + '" y="' + (y + 12) + '" font-size="9" font-weight="800" fill="' + lc + '">' + lab + "</text>"; });
+  return '<section class="sect"><h3>国家予算<small>この30日 ・ 時間 = やった回数 × 所要時間</small></h3>' + g + '<line x1="' + cx + '" x2="' + cx + '" y1="14" y2="' + (18 + top.length * 25) + '" stroke="#26221E"/></svg></section>';
+}
+/* 先月の自分とのレース */
+function raceCard(d){
+  const f = v7From(d), ph = (d.power_history || []).filter(r => r.date >= f); if (!ph.length) return "";
+  const last = ph[ph.length - 1].date, ym = last.slice(0, 7), pm = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 2, 1)).toISOString().slice(0, 7);
+  const cur = ph.filter(r => r.date.slice(0, 7) === ym), prev = ph.filter(r => r.date.slice(0, 7) === pm);
+  if (!prev.length) return wait("先月の自分とのレース", "ゴースト", "新しい計算の国力が先月にもあると、今月の自分と先月の同じ日の自分を競わせます(" + (+ym.slice(5, 7) % 12 + 1) + "月から)。");
+  const W = CW(), H = 170, X = dn => 10 + (dn - 1) * (W - 50) / 30, all = cur.concat(prev).map(realOf), lo = Math.min(...all) * 0.9, hi = Math.max(...all) * 1.1, Y = v => 150 - (v - lo) / (hi - lo || 1) * 135;
+  const line = (rs, c, dash) => '<polyline points="' + rs.map(r => X(+r.date.slice(8)).toFixed(1) + "," + Y(realOf(r)).toFixed(1)).join(" ") + '" fill="none" stroke="' + c + '" stroke-width="' + (dash ? 2 : 2.6) + '"' + (dash ? ' stroke-dasharray="4 3"' : "") + "/>";
+  const dn = +last.slice(8), c = cur[cur.length - 1], p = prev.filter(r => +r.date.slice(8) <= dn).pop() || prev[0], diff = realOf(c) - realOf(p);
+  let g = svgOpen(W, H) + line(prev, "#B9B0A2", true) + line(cur, "#2F6E8A") + '<line x1="' + X(dn).toFixed(1) + '" x2="' + X(dn).toFixed(1) + '" y1="' + Y(realOf(c)).toFixed(1) + '" y2="' + Y(realOf(p)).toFixed(1) + '" stroke="' + (diff >= 0 ? "#3D7A55" : "#B5432F") + '" stroke-width="2.4"/>' +
+    '<circle cx="' + X(dn).toFixed(1) + '" cy="' + Y(realOf(c)).toFixed(1) + '" r="4.5" fill="#fff" stroke="#2F6E8A" stroke-width="2.5"/><circle cx="' + X(dn).toFixed(1) + '" cy="' + Y(realOf(p)).toFixed(1) + '" r="4" fill="#fff" stroke="#9A9084" stroke-width="2"/>' +
+    '<text x="10" y="166" font-size="8.5" fill="#9A9084">1日</text><text x="' + (W - 40) + '" y="166" font-size="8.5" fill="#9A9084" text-anchor="end">31日</text></svg>';
+  return '<section class="sect"><h3>先月の自分とのレース<small>実線が今月、点線が先月の同じ日</small></h3>' + g + '<div class="klg"><span><b class="' + (diff >= 0 ? "up" : "down") + '">' + sg(diff, 2) + (diff >= 0 ? " リード" : " 遅れ") + "</b>(" + md(c.date) + " の時点)</span></div></section>";
+}
+/* 技術革新:想定を上げるたびに技術が1段進む */
+function techCard(d){
+  const T = (d.national || {}).tech || []; if (!T.length) return wait("技術革新", "想定の進化", "行軍表で想定を上げる(決め直す)と、タスクごとの技術の段がここに並びます。");
+  const W = CW(); let g = svgOpen(W, 14 + T.length * 34);
+  T.slice(0, 8).forEach((t, r) => { const y = 16 + r * 34, c = colorOf(t.tag), st = [{ to: "はじめ" }].concat(t.steps || []), n = st.length, step = Math.min(78, (W - 150) / Math.max(1, n - 1));
+    g += '<text x="0" y="' + (y + 4) + '" font-size="8.5" font-weight="700" fill="#26221E">' + esc(String(t.name).slice(0, 10)) + "</text>";
+    st.forEach((s, k) => { const x = 104 + k * step, last = k === n - 1, lab = k === 0 ? (st[1] && st[1].from) || "はじめ" : (s.to || "×" + s.f);
+      if (k) g += '<line x1="' + (x - step + 40).toFixed(1) + '" x2="' + (x - 18).toFixed(1) + '" y1="' + y + '" y2="' + y + '" stroke="' + c + '" stroke-width="2"/>';
+      g += '<rect x="' + (x - 18).toFixed(1) + '" y="' + (y - 11) + '" width="58" height="22" rx="11" fill="' + (last ? c : "#fff") + '" stroke="' + c + '" stroke-width="1.8"/><text x="' + (x + 11).toFixed(1) + '" y="' + (y + 3.5) + '" font-size="8.5" font-weight="800" text-anchor="middle" fill="' + (last ? "#fff" : c) + '">' + esc(String(lab).slice(0, 7)) + "</text>"; });
+    g += '<text x="' + (W - 2) + '" y="' + (y + 4) + '" font-size="9" font-weight="800" text-anchor="end" fill="' + c + '">×' + (+t.factor || 1).toFixed(2) + "</text>"; });
+  return '<section class="sect"><h3>技術革新<small>想定を上げるたびに1段進む。右が今の倍率</small></h3>' + g + "</svg></section>";
+}
+/* 一年後の国:最近の伸びが続いたら(1日あたりの伸びをそのまま伸ばす。複利で膨らませない) */
+function yearCard(d){
+  const f = v7From(d), ph = (d.power_history || []).filter(r => r.date >= f && realOf(r) != null);
+  if (ph.length < 15) return wait("一年後の国", "このままの勢いなら", "新しい計算の国力が2週間分たまると、このまま続いたときの1年後の国力が出ます。");
+  const rec = ph.slice(-29), now = realOf(rec[rec.length - 1]), slope = (now - realOf(rec[0])) / (rec.length - 1), wk = [];
+  for (let i = 0; i + 7 < rec.length; i += 7) wk.push((realOf(rec[i + 7]) - realOf(rec[i])) / 7);
+  const lo = Math.min(slope, ...wk), hi = Math.max(slope, ...wk), mid = Math.max(0, now + slope * 365), pl = Math.max(0, now + lo * 365), pu = Math.max(0, now + hi * 365);
+  const W = CW(), H = 150, past = ph.slice(-30), n = past.length, X = i => 10 + i * (W - 60) / (n + 30), top = Math.max(pu, now, ...past.map(realOf)) * 1.08 || 1, Y = v => 132 - v / top * 118;
+  let g = svgOpen(W, H) + '<polyline points="' + past.map((r, i) => X(i).toFixed(1) + "," + Y(realOf(r)).toFixed(1)).join(" ") + '" fill="none" stroke="#2F6E8A" stroke-width="2.6"/>';
+  const xe = X(n + 30), xn = X(n - 1);
+  g += '<path d="M' + xn.toFixed(1) + "," + Y(now).toFixed(1) + " L" + xe.toFixed(1) + "," + Y(pu).toFixed(1) + " L" + xe.toFixed(1) + "," + Y(pl).toFixed(1) + 'Z" fill="#2F6E8A" opacity=".12"/><line x1="' + xn.toFixed(1) + '" y1="' + Y(now).toFixed(1) + '" x2="' + xe.toFixed(1) + '" y2="' + Y(mid).toFixed(1) + '" stroke="#2F6E8A" stroke-width="2" stroke-dasharray="4 3"/>' +
+    '<circle cx="' + xe.toFixed(1) + '" cy="' + Y(mid).toFixed(1) + '" r="4" fill="#fff" stroke="#2F6E8A" stroke-width="2"/><text x="' + (xe - 6).toFixed(1) + '" y="' + (Y(mid) - 8).toFixed(1) + '" font-size="10" font-weight="800" text-anchor="end" fill="#2F6E8A">1年後 ' + mid.toFixed(mid < 10 ? 1 : 0) + "(" + pl.toFixed(pl < 10 ? 1 : 0) + "〜" + pu.toFixed(pu < 10 ? 1 : 0) + ")</text>" +
+    '<text x="' + xn.toFixed(1) + '" y="146" font-size="8.5" text-anchor="middle" fill="#26221E" font-weight="700">いま</text><text x="' + xe.toFixed(1) + '" y="146" font-size="8.5" text-anchor="end" fill="#9A9084">1年後</text></svg>';
+  return '<section class="sect"><h3>一年後の国<small>最近4週の伸び(1日あたり ' + sg(slope, 3) + ")が続いたら。幅は、伸びの良い週・悪い週の差</small></h3>" + g + '<p class="note-s">当たる予報ではなく「このままならこのくらい」です。</p></section>';
+}
+/* 実行の的:予定どおりの時間に、想定どおりやれたか */
+function targetCard(d){
+  const R = ((d.national || {}).records || []), since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), hit = R.filter(r => r[4] && r[5] && r[0] >= since), miss = R.filter(r => r[7] && r[0] >= since);
+  if (hit.length < 3) return wait("実行の的", "予定どおりにやれたか", "行軍表で、予定していた時刻と済ませた時刻がそろった記録が3回分たまると出ます(r134 から記録します)。");
+  const W = CW(), H = 230, cx = Math.min(120, W * 0.36), cy = 115, RR = 100, MAXL = 180;
+  const rad = r => { const late = Math.abs(hm2m(r[4]) - hm2m(r[5])), q = r[2] != null ? Math.max(0, 50 - r[2]) / 50 : 0; return Math.min(1, Math.sqrt((late / MAXL) ** 2 + q * q)) * RR; };
+  const ang = s => { let h = 0; for (const ch of String(s)) h = (h * 31 + ch.charCodeAt(0)) % 360; return h * Math.PI / 180; };
+  let g = svgOpen(W, H); [[100, "#F3EFE7"], [75, "#EDE6DA"], [50, "#E5DCCB"], [25, "#D9CDB6"]].forEach(([r, c]) => g += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + c + '" stroke="#fff" stroke-width="2"/>');
+  g += '<circle cx="' + cx + '" cy="' + cy + '" r="7" fill="#B5432F"/>';
+  const ds = hit.map(r => rad(r)); hit.forEach((r, i) => { const a = ang(r[6] + r[0]); g += '<circle cx="' + (cx + ds[i] * Math.cos(a)).toFixed(1) + '" cy="' + (cy + ds[i] * Math.sin(a)).toFixed(1) + '" r="4" fill="' + colorOf(r[1]) + '" stroke="#fff" stroke-width="1.2"><title>' + esc(r[6]) + " 予定 " + r[5] + " → " + r[4] + "</title></circle>"; });
+  miss.slice(0, 10).forEach(r => { const a = ang(r[6] + r[0]), x = cx + 110 * Math.cos(a), y = cy + 104 * Math.sin(a); g += '<path d="M' + (x - 4).toFixed(1) + " " + (y - 4).toFixed(1) + " l8 8 M" + (x + 4).toFixed(1) + " " + (y - 4).toFixed(1) + ' l-8 8" stroke="#9A9084" stroke-width="1.6"/>'; });
+  const spread = ds.slice().sort((a, b) => a - b)[Math.floor(ds.length / 2)], tx = cx + RR + 18;
+  g += '<text x="' + tx + '" y="40" font-size="9" fill="#6E665C">真ん中 = 予定どおりの</text><text x="' + tx + '" y="53" font-size="9" fill="#26221E" font-weight="700">時間に、想定どおり</text><text x="' + tx + '" y="80" font-size="9" fill="#6E665C">外へずれるほど</text><text x="' + tx + '" y="93" font-size="9" fill="#6E665C">遅れた・少なかった</text><text x="' + tx + '" y="118" font-size="9" fill="#6E665C">× = やらなかった</text>' +
+    '<text x="' + tx + '" y="160" font-size="9.5" font-weight="800" fill="#26221E">集弾の広さ</text><text x="' + tx + '" y="180" font-size="18" font-weight="800" fill="#3D7A55">半径 ' + Math.round(spread) + "</text></svg>";
+  return '<section class="sect"><h3>実行の的<small>この2週間の予定を矢に見立てて打つ。まとまるほど実行力が高い</small></h3>' + g + "</section>";
+}
+function extraCards(d){
+  return grpHead("国のすがた") + cityCard(d) + wallCard(d) + peopleCard(d) + sourceCard(d) +
+    grpHead("国の動き") + rankCard(d) + chronicleCard(d) + raceCard(d) + yearCard(d) +
+    grpHead("暮らしぶり") + targetCard(d) + qqCard(d) + dayClockCard(d) + budgetCard(d) + techCard(d);
+}
+
 function powerTab(d){
-  return heroCard(d) + mapCard(d) + borderCard(d) + trendCard(d) + factorsCard(d) + todayCard(d) + minsCard(d) + (typeof extraCards === "function" ? extraCards(d) : "") +
+  return heroCard(d) + mapCard(d) + borderCard(d) + trendCard(d) + factorsCard(d) + todayCard(d) + forecastCard(d) + minsCard(d) + (typeof extraCards === "function" ? extraCards(d) : "") +
     '<div class="foot">毎朝、アプリの記録から自動で集計しています。手で入れた数字はありません。</div>';
 }
 
