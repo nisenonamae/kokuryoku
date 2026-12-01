@@ -252,7 +252,7 @@ nav.tabs button[aria-selected="true"]{color:var(--ink);box-shadow:inset 0 3px 0 
 "use strict";
 /* 国力年報:毎朝の集計(docs/data/stats.json)を、非公開のリポジトリからトークンで読み、盤面に描く。
    図はすべて SVG で自前に描く(外の図の道具は使わない) */
-const APP_VERSION = "2026-12-01 k14";
+const APP_VERSION = "2026-12-01 k15";
 const KEY_CONN = "kokuryoku-conn", KEY_CACHE = "kokuryoku-cache", KEY_TAB = "kokuryoku-tab", KEY_CMP = "kokuryoku-cmp", KEY_RANGE = "kokuryoku-range";
 const STATS_PATH = "docs/data/stats.json";
 const GOV_PATH = "roadmap/gov/governance.json";   // 統治の計算の結果(行軍表が書き出す)
@@ -756,10 +756,9 @@ function formulaHtml(){
   const eq = t => '<pre class="eq">' + esc(t) + "</pre>", note = t => '<p class="fx-n">' + t + "</p>";
   const tbl = (head, rows) => '<table class="fx-t"><thead><tr>' + head.map(x => "<th>" + esc(x) + "</th>").join("") + "</tr></thead><tbody>" + rows.map(r => "<tr>" + r.map(x => "<td>" + esc(x) + "</td>").join("") + "</tr>").join("") + "</tbody></table>";
   return '<div class="fx-top"><button type="button" class="linkbtn" data-fx-close>‹ 設定にもどる</button><b>計算式</b></div>' +
-    f("国力", eq("国力(名目) = 国の領土 × 国の支配 ÷ 100\n国の領土 = すべての省の(領土 × 重要度)の合計\n国の支配 = すべての省のタスクの重ね合わせ(重み = タスクの重み × 重要度 ÷ 重要度の平均)\n省の国力 = その省の領土 × 重要度 × 国の支配 ÷ 100(足すと国力)\n国力(実質) = 名目 ÷ 重要度の物価") +
-      tbl(["部品", "中身"], [["領土", "クリアしたSTAGEの土地(そのSTAGEで治めることになったタスクの重み)+ 進行中のSTAGEは進み具合の分"],
-        ["支配(省ごと)", "省のタスクの定着度の重ね合わせ ×(1 − 崩れたタスクの割合)。上限はWAVEのクリアで少しずつ伸びる(伸び率 = そのWAVEで世代が上がったタスクの重み ÷ 省のタスクの重み)。0になるとその省の土地を失う"],
-        ["国の支配", "全部の省のタスクを1つに重ね合わせたもの ×(1 − 崩れたタスクの割合)。上限は省ごとの上限を、その省のタスクの重みの割合で混ぜたもの(2026-12-02から)"],
+    f("国力", eq("国力(名目) = 国の領土 × 国の支配 ÷ 100\n国の領土 = すべての省の(領土 × 重要度)の合計\n国の支配 = 上限 × 治めているタスクの定着度の平均 ÷ 100(重み = タスクの重み × 重要度 ÷ 重要度の平均)\n省の国力 = その省の領土 × 重要度 × 国の支配 ÷ 100(足すと国力)\n国力(実質) = 名目 ÷ 重要度の物価") +
+      tbl(["部品", "中身"], [["領土", "拡大(STAGE)のタスク:やるたびに 重み × 量 ÷ 50 × 質 ÷ 50 が積もり、その省の「維持の効き」(維持のタスクのうち生きている重みの割合)の分だけ数える(作って残るSTAGEはそのまま)。維持(WAVE)のタスク:新規のうちはやった回数 ÷ 3 の分、進行中からは重みの分。要再設定に落ちると失う"],
+        ["支配", "治めているタスク(進行中・定着・熟達の維持のタスク)の定着度の平均 × 上限 ÷ 100。上限はWAVEのクリアで少しずつ伸びる。新規・落ちたタスクは入らない"],
         ["重要度", "依存(記録から自動で見出した省どうしの結びつき)+ 時勢(下)"],
         ["重要度の物価", "重要度の合計が膨らんだ分。実質国力はこれで割って、膨らみを取り除く"]]) +
       note("要因のタブの割り振りは、2つの日の差を、領土・支配・重要度(タスクまで分けるときは、タスクの点と重要度)にシャープレイ値で分けたもの。")) +
