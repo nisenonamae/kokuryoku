@@ -293,7 +293,7 @@ svg text{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 "use strict";
 /* 国力年報:毎朝の集計(docs/data/stats.json)を、非公開のリポジトリからトークンで読み、盤面に描く。
    図はすべて SVG で自前に描く(外の図の道具は使わない) */
-const APP_VERSION = "2026-12-02 k18";
+const APP_VERSION = "2026-12-02 k19";
 const KEY_CONN = "kokuryoku-conn", KEY_CACHE = "kokuryoku-cache", KEY_TAB = "kokuryoku-tab", KEY_CMP = "kokuryoku-cmp", KEY_RANGE = "kokuryoku-range";
 const STATS_PATH = "docs/data/stats.json";
 const GOV_PATH = "roadmap/gov/governance.json";   // 統治の計算の結果(行軍表が書き出す)
@@ -957,7 +957,10 @@ function qqCard(d){
     '<text x="' + (L + iw / 2) + '" y="' + (H - 6) + '" font-size="8.5" text-anchor="middle" fill="#9A9084">量 →(想定 50)</text><text x="2" y="' + (Y(50) + 3) + '" font-size="8.5" fill="#9A9084">質</text>';
   R.slice(-120).forEach(r => { const isL = r[0] === last; g += '<circle cx="' + X(Math.min(100, r[2])).toFixed(1) + '" cy="' + Y(Math.min(100, r[3])).toFixed(1) + '" r="' + (isL ? 5 : 3.5) + '" fill="' + colorOf(r[1]) + '" opacity="' + (isL ? 1 : 0.45) + '" stroke="#fff" stroke-width="' + (isL ? 1.5 : 0) + '"><title>' + esc(r[6]) + " 量" + r[2] + "・質" + r[3] + "</title></circle>"; });
   const q = R.reduce((a, r) => a + r[2], 0) / R.length, l = R.reduce((a, r) => a + r[3], 0) / R.length;
-  return '<section class="sect"><h3>仕事ぶりの四象限<small>チェックで付けた量と質(1回1点。大きい点が最後の日)</small></h3>' + g + '</svg><div class="klg"><span>平均 量 <b>' + q.toFixed(0) + "</b> ・ 質 <b>" + l.toFixed(0) + "</b>(" + (q - 50 > l - 50 + 5 ? "量で稼ぐ型" : l - 50 > q - 50 + 5 ? "質で稼ぐ型" : "量と質がつり合っている") + ")</span></div></section>";
+  // 「想定どおり」で付けた割合(行軍表 r138 から。この2週間)
+  const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10), R2 = R.filter(r => r[0] >= since && r[0] >= "2026-12-02"), na = R2.filter(r => r[8]).length;
+  const asis = R2.length >= 5 ? '<p class="note-s">この2週間、「想定どおり」で付けたのは <b>' + Math.round(na / R2.length * 100) + "%</b>(" + R2.length + "回中 " + na + "回)。" + (na / R2.length >= 0.9 ? "ほとんど想定どおりなら、想定が楽すぎるかもしれません。想定を上げる目安にしてください。" : "") + "</p>" : "";
+  return '<section class="sect"><h3>仕事ぶりの四象限<small>チェックで付けた量と質(1回1点。大きい点が最後の日)</small></h3>' + g + '</svg><div class="klg"><span>平均 量 <b>' + q.toFixed(0) + "</b> ・ 質 <b>" + l.toFixed(0) + "</b>(" + (q - 50 > l - 50 + 5 ? "量で稼ぐ型" : l - 50 > q - 50 + 5 ? "質で稼ぐ型" : "量と質がつり合っている") + ")</span></div>" + asis + "</section>";
 }
 /* 国の一日:済ませた時刻を24時間の時計に */
 function dayClockCard(d){
