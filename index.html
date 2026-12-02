@@ -293,7 +293,7 @@ svg text{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 "use strict";
 /* 国力年報:毎朝の集計(docs/data/stats.json)を、非公開のリポジトリからトークンで読み、盤面に描く。
    図はすべて SVG で自前に描く(外の図の道具は使わない) */
-const APP_VERSION = "2026-12-02 k19";
+const APP_VERSION = "2026-12-02 k20";
 const KEY_CONN = "kokuryoku-conn", KEY_CACHE = "kokuryoku-cache", KEY_TAB = "kokuryoku-tab", KEY_CMP = "kokuryoku-cmp", KEY_RANGE = "kokuryoku-range";
 const STATS_PATH = "docs/data/stats.json";
 const GOV_PATH = "roadmap/gov/governance.json";   // 統治の計算の結果(行軍表が書き出す)
@@ -1269,6 +1269,13 @@ function settingsHtml(d){
 
 /* ───── 読み込み ───── */
 function b64utf8(b64){ const bin = atob(String(b64).replace(/\s/g, "")), bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); return new TextDecoder().decode(bytes); }
+/* 前回の中身は IndexedDB に残す(localStorage は同じ場所のほかの自作アプリと容量を取り合い、いっぱいだと黙って残せないため) */
+const IDB = (() => { let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => { try { const r = indexedDB.open("kokuryoku-cache", 1); r.onupgradeneeded = () => r.result.createObjectStore("kv"); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }));
+  const tx = (mode, fn) => open().then(db => new Promise((res, rej) => { const t = db.transaction("kv", mode), q = fn(t.objectStore("kv")); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }));
+  return { get: k => Promise.race([tx("readonly", st => st.get(k)), new Promise(r => setTimeout(() => r(null), 2000))]).then(v => v ? JSON.parse(v) : null).catch(() => null),
+           set: (k, v) => tx("readwrite", st => st.put(JSON.stringify(v), k)).then(() => true).catch(() => false) }; })();
+let FRESH = false;
 async function load(){
   const c = lsGet(KEY_CONN, null), msg = $("conn-msg");
   if (!c || !c.token) { render(); return false; }
@@ -1288,7 +1295,8 @@ async function load(){
       const gr = await fetch(gu, { headers, cache: "no-store" }); if (gr.ok) { const gm = await gr.json(); if (gm.content) DATA.gov_file = JSON.parse(b64utf8(gm.content)); } } catch (e) {}
     try { const pu = "https://api.github.com/repos/" + encodeURIComponent(c.owner) + "/" + encodeURIComponent(c.repo) + "/contents/" + PRE_PATH + "?ref=" + encodeURIComponent(c.branch || "main");
       const prr = await fetch(pu, { headers, cache: "no-store" }); if (prr.ok) { const pm = await prr.json(); if (pm.content) DATA.pre_file = JSON.parse(b64utf8(pm.content)); } } catch (e) {}
-    lsSet(KEY_CACHE, DATA); render();
+    FRESH = true; render();
+    IDB.set(KEY_CACHE, DATA).then(ok => { if (ok) { try { localStorage.removeItem(KEY_CACHE); } catch (e) {} } });
     if (msg) { msg.classList.remove("err"); msg.textContent = "読み込みました"; }
     return true;
   } catch (e) {
@@ -1330,7 +1338,9 @@ async function load(){
   });
   let rz = null, lastW = innerWidth; addEventListener("resize", () => { if (Math.abs(innerWidth - lastW) < 40) return; lastW = innerWidth; clearTimeout(rz); rz = setTimeout(render, 200); });
   DATA = lsGet(KEY_CACHE, null);
-  render(); load();
+  render();
+  // IndexedDB の前回の中身をまず出し、そのあと同期(前の版の localStorage も読む)
+  IDB.get(KEY_CACHE).then(v => { if (v && !FRESH) { DATA = v; render(); } }).finally(() => load());
 })();
 window.__kk = { attribution, taskAttribution, rangeOf, render, get data(){ return DATA; } };
 
