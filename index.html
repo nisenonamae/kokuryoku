@@ -293,7 +293,7 @@ svg text{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 "use strict";
 /* 国力年報:毎朝の集計(docs/data/stats.json)を、非公開のリポジトリからトークンで読み、盤面に描く。
    図はすべて SVG で自前に描く(外の図の道具は使わない) */
-const APP_VERSION = "2026-12-02 k20";
+const APP_VERSION = "2026-12-03 k21";
 const KEY_CONN = "kokuryoku-conn", KEY_CACHE = "kokuryoku-cache", KEY_TAB = "kokuryoku-tab", KEY_CMP = "kokuryoku-cmp", KEY_RANGE = "kokuryoku-range";
 const STATS_PATH = "docs/data/stats.json";
 const GOV_PATH = "roadmap/gov/governance.json";   // 統治の計算の結果(行軍表が書き出す)
@@ -711,7 +711,7 @@ function trendCard(d){
         '<div class="klg">' + tags.slice(0, 8).map(tg => '<span><i style="background:' + colorOf(tg) + '"></i>' + esc(tg) + "</span>").join("") + "</div>";
     } else body = '<div class="empty">領土の推移は、毎朝の国の記録が2日分たまると出ます(新しい計算の ' + md(f) + " から)。</div>";
   } else if (t === "支配") {
-    if (days.length >= 2) body = lineSvg([{ dates: days.map(x => x.date), vals: days.map(x => x.dominance), color: "#8A5A9E", dot: (+days[days.length - 1].dominance).toFixed(1) }], { lo: 0, hlines: [20, 40, 60, 80].map(v => ({ v, label: "世代" + v / 20 + "の上限" })) });
+    if (days.length >= 2) body = lineSvg([{ dates: days.map(x => x.date), vals: days.map(x => x.dominance), color: "#8A5A9E", dot: (+days[days.length - 1].dominance).toFixed(1) }], { lo: 0, hlines: [100].map(v => ({ v, label: "想定どおり" })) });
     else body = '<div class="empty">支配の推移は、毎朝の国の記録が2日分たまると出ます。</div>';
   } else {
     const gr = growthOf(d).filter(x => !R || (x.date >= R.from && x.date <= R.to));
@@ -1227,7 +1227,7 @@ function formulaHtml(){
   return '<div class="fx-top"><button type="button" class="linkbtn" data-fx-close>‹ 設定にもどる</button><b>計算式</b></div>' +
     f("国力", eq("国力(名目) = 国の領土 × 国の支配 ÷ 100\n国の領土 = すべての省の(領土 × 重要度)の合計\n国の支配 = 治めているタスクの定着度の平均(重み = タスクの重み × 重要度 ÷ 重要度の平均)\n省の国力 = その省の領土 × 重要度 × 国の支配 ÷ 100(足すと国力)\n国力(実質) = 名目 ÷ 重要度の物価") +
       tbl(["部品", "中身"], [["領土", "拡大(STAGE)のタスク:やるたびに 重み × 量 ÷ 50 × 質 ÷ 50 が積もり(重みはやった日のもので固定)、その省の「維持の効き」(維持のタスクのうち生きている重みの割合)の分だけ数える(作って残るSTAGEはそのまま)。維持(WAVE)のタスク:新規のうちはやった回数 ÷ 3 の分、進行中からは重みの分。要再設定に落ちると失い、待機中(やっていない)は数えない。WAVEをクリアすると、その維持の土地は「引き継いだ土地」になり、維持の効きの分だけ数える。想定を上げたタスクは、新しい想定が前の物差しで何点かの分(点 ÷ 50)だけ土地が大きくなる"],
-        ["支配", "治めているタスク(進行中・定着・熟達の維持のタスク)の定着度の平均(0〜100、1つの世代で 20 まで)。新規・落ちた・待機中のタスクは入らない"],
+        ["支配", "治めているタスク(進行中・定着・熟達の維持のタスク)の定着度の平均。定着度は、直近14回(行軍表の「定着」の日数)で想定の働きをどれだけ果たせたか:1回の出来 = 量/50 × 質/50、休んだ回は0。100 = 想定どおり、上限なし(2026-12-03から)。新規・落ちた・待機中のタスクは入らない"],
         ["重要度", "依存(記録から自動で見出した省どうしの結びつき)+ 時勢(下)"],
         ["重要度の物価", "重要度の合計が膨らんだ分。実質国力はこれで割って、膨らみを取り除く"]]) +
       note("要因のタブの割り振りは、2つの日の差を、領土・支配・重要度(タスクまで分けるときは、タスクの点と重要度)にシャープレイ値で分けたもの。")) +
@@ -1264,7 +1264,7 @@ function settingsHtml(d){
     (rl.length ? rl.slice().reverse().map(r => '<div class="rule-row"><span class="v">' + esc(r.version) + '<i style="background:' + esc(r.color || COL.gold) + '"></i></span><span>' + esc(r.change) + " <small>" + esc(r.from) + "から" + (r.impact ? " ・ 影響 " + esc(r.impact) : "") + (r.why ? " ・ " + esc(r.why) : "") + "</small></span></div>").join("")
       : '<div class="empty">計算方法を変えたら記録すると、ここと国力のグラフの帯に出ます。</div>') + "</section>" +
     '<section class="sect"><h3>どこで直すか</h3><p class="lead" style="font-size:.85rem">時勢は日々の記録から、省とその依存先は省アプリで直します。どれも翌朝の計算から年報に入ります。</p></section>' +
-    '<div class="foot">国力年報 ' + APP_VERSION + ' ・ <button type="button" class="fx-open" data-fx-open>計算式</button></div>';
+    '<div class="foot">国力年報 ' + APP_VERSION + ' ・ <button type="button" class="fx-open" data-fx-open>計算式</button> ・ <a class="fx-open" href="https://nisenonamae.github.io/sho/#shikumi">しくみの図</a></div>';
 }
 
 /* ───── 読み込み ───── */
