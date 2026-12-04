@@ -293,7 +293,7 @@ svg text{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 "use strict";
 /* 国力年報:毎朝の集計(docs/data/stats.json)を、非公開のリポジトリからトークンで読み、盤面に描く。
    図はすべて SVG で自前に描く(外の図の道具は使わない) */
-const APP_VERSION = "2026-12-04 k24";
+const APP_VERSION = "2026-12-04 k25";
 const KEY_CONN = "kokuryoku-conn", KEY_CACHE = "kokuryoku-cache", KEY_TAB = "kokuryoku-tab", KEY_CMP = "kokuryoku-cmp", KEY_RANGE = "kokuryoku-range";
 const STATS_PATH = "docs/data/stats.json";
 const GOV_PATH = "roadmap/gov/governance.json";   // 統治の計算の結果(行軍表が書き出す)
@@ -447,7 +447,7 @@ function boardSvg(fr, sel){
     if (nb) { let ax = p.x - nb.x, ay = p.y - nb.y; const n = Math.hypot(ax, ay) || 1; ax /= n; ay /= n; if (Math.abs(ay) < 0.35) { ay = -0.6; } const dist = p.rad + 14; p.lx = p.x + ax * dist; p.ly = p.y + ay * dist + 4; } });
   P.slice().sort((a, b) => b.rad - a.rad).forEach(p => {
     const r = p.r, x = p.x, y = p.y, rad = p.rad, ratio = r.weight > 0 ? r.power / (k * r.weight) : 1;
-    const col = colorOf(r.ministry), low = ratio < 0.6, dom = Math.max(0, Math.min(1, (r.dominance || 0) / 100)), C2 = 2 * Math.PI * (rad + 4), on = !sel || sel === tagOf(r.ministry);
+    const col = colorOf(r.ministry), low = ratio < 0.6, dom = Math.max(0, Math.min(1, (r.dominance || 0))), C2 = 2 * Math.PI * (rad + 4), on = !sel || sel === tagOf(r.ministry);
     g += '<g class="bub" data-min="' + esc(tagOf(r.ministry)) + '" opacity="' + (on ? 1 : .2) + '">' +
       '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + rad.toFixed(1) + '" fill="' + col + '" fill-opacity="' + (sel === tagOf(r.ministry) ? ".4" : ".18") + '" stroke="' + col + '" stroke-width="' + (sel === tagOf(r.ministry) ? 3 : 2) + '"/>' +
       (low ? '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="' + (rad + 9).toFixed(1) + '" fill="none" stroke="' + COL.down + '" stroke-width="1.2" stroke-dasharray="3 3"/>' : "") +
@@ -555,7 +555,7 @@ const MIN_GLYPH = {
   運営: '<path d="M4 7h9M17 7h3M4 17h4M12 17h8"/><circle cx="15" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>', 防衛: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/>'
 };
 const natMark = tag => { const g = MIN_GLYPH[tagOf(tag)]; return g ? '<span class="nmk" style="--c:' + colorOf(tag) + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + g + "</svg></span>" : ""; };
-/* 国の計算:国力 = 国の領土(土地 × 重要度の合計)× 国の支配 ÷ 100。帯の色は省の色、クリア中の土地は斜線 */
+/* 国の計算:国力 = 省ごとの(土地 × 重要度 × 支配)の合計。支配は WAVE 何個分。帯の色は省の色、クリア中の土地は斜線 */
 function natHtml(d){
   const N = d.national; if (!N || !N.ministries) return "";
   const ms = Object.entries(N.ministries).map(([t, v]) => Object.assign({ tag: t }, v));
@@ -567,21 +567,24 @@ function natHtml(d){
   const landBar = lt > 0 ? '<div class="nbar">' + L.map(x => (x.held_v > 0 ? '<i title="' + nm(x.tag) + " " + x.held_v.toFixed(1) + '" style="width:' + (x.held_v / lt * 100).toFixed(2) + "%;background-color:" + colorOf(x.tag) + '"></i>' : "") +
       (x.partial_v > 0 ? '<i class="prog" title="' + nm(x.tag) + " クリア中 " + x.partial_v.toFixed(1) + '" style="width:' + (x.partial_v / lt * 100).toFixed(2) + "%;background-color:" + colorOf(x.tag) + '"></i>' : "")).join("") + "</div>" + marks(L, x => (x.held_v || 0) + (x.partial_v || 0), lt)
     : '<div class="nbar"></div><p class="nat-empty">まだ土地がありません。STAGEをクリアするか、クリア条件を進めると、ここに省の色で積もります。</p>';
-  const cap = Math.max(100, N.cap || 100), dv = N.dominance || 0;
-  const D2 = L.filter(x => (x.dominance || 0) > 0), sc = lt * cap / 100;
-  const domBar = lt > 0 ? '<div class="ngauge"><b style="width:' + Math.min(100, dv / cap * 100).toFixed(2) + '%"></b></div><div class="nbar" style="height:12px">' + D2.map(x => '<i title="' + nm(x.tag) + " 支配" + Math.round(x.dominance) + '" style="width:' + ((x.land || 0) * x.dominance / 100 / sc * 100).toFixed(2) + "%;background-color:" + colorOf(x.tag) + '"></i>').join("") + "</div>" + marks(D2, x => (x.land || 0) * x.dominance / 100, sc)
+  const dv = N.dominance || 0, cap = Math.max(1, dv);       // 支配は「WAVE 何個分」。帯いっぱい = 平均1個分
+  const D2 = L.filter(x => (x.dominance || 0) > 0), sc = lt * cap;
+  const domBar = lt > 0 ? '<div class="ngauge"><b style="width:' + Math.min(100, dv / cap * 100).toFixed(2) + '%"></b></div><div class="nbar" style="height:12px">' + D2.map(x => '<i title="' + nm(x.tag) + " 支配" + (Math.round(x.dominance * 100) / 100) + '個分" style="width:' + ((x.land || 0) * x.dominance / sc * 100).toFixed(2) + "%;background-color:" + colorOf(x.tag) + '"></i>').join("") + "</div>" + marks(D2, x => (x.land || 0) * x.dominance, sc)
     : '<div class="nbar"></div>';
-  return '<div class="nat"><div class="nat-eq">国力 =<span>国の領土</span><b>' + (N.territory || 0).toFixed(1) + "</b>×<span>国の支配</span><b>" + dv.toFixed(1) + "</b>÷ 100 =<b>" + (N.power || 0).toFixed(1) + "</b><span>(名目)</span></div>" +
+  return '<div class="nat"><div class="nat-eq">国力 =<span>国の領土</span><b>' + (N.territory || 0).toFixed(1) + "</b>×<span>国の支配</span><b>" + dv.toFixed(2) + "</b><span>個分</span> =<b>" + (N.power || 0).toFixed(1) + "</b><span>(名目)</span></div>" +
     '<div class="nat-row"><span>領土</span><div>' + landBar + "</div></div>" +
     '<div class="nat-row"><span>支配</span><div>' + domBar + "</div></div>" +
-    '<p class="nat-n">領土の帯は省ごとの「土地 × 重要度」(斜線はクリア中の分)。支配の帯は、省ごとの「土地 × 重要度 × その省の支配」で、全部で国の支配の長さになる。治めている WAVE が無い省の土地は、支配0として数える。</p></div>';
+    '<p class="nat-n">領土の帯は省ごとの「土地 × 重要度」(斜線はクリア中の分)。支配の帯は、省ごとの「土地 × 重要度 × その省の支配(WAVE 何個分)」で、全部で国の支配の長さになる(帯いっぱい = 平均1個分)。治めている WAVE が無い省の土地は、支配0として数える。</p></div>';
 }
 /* ───── k17 国の記録から:国力・国の地図・推移・成長率・要因・きょうやると増えるもの・省ごと ───── */
 const KEY_TREND = "kokuryoku-trend", KEY_FAC = "kokuryoku-fac", KEY_HEXD = "kokuryoku-hexd";
-const NH = d => d && d.nathist && Array.isArray(d.nathist.days) ? d.nathist : null;
-const v7From = d => { const h = NH(d); return h && h.from ? h.from : ((d.national && d.national.date) || "2026-12-02"); };
+// 国の記録。支配を「質 × 広がり」にした日(v9from)があれば、そこから先だけを見る(前の計算と並べて比べない)
+const NH = d => { if (!(d && d.nathist && Array.isArray(d.nathist.days))) return null; const h = d.nathist; return h.v9from ? Object.assign({}, h, { days: h.days.filter(x => x.date >= h.v9from) }) : h; };
+const v7From = d => { const h = d && d.nathist; return h && (h.v9from || h.from) ? (h.v9from || h.from) : ((d.national && d.national.date) || "2026-12-02"); };
+const eraName = d => (d && d.nathist && d.nathist.v9from) ? "v9" : "v7";
 function rulesAll(d){
   const r = (d.rules || []).slice(), f = v7From(d);
+  if (!r.some(x => x.version === "v9") && d.nathist && d.nathist.v9from) r.push({ version: "v9", from: d.nathist.v9from, change: "支配を「質 × 広がり」(回っている WAVE 何個分)にする。国力 = 省ごとの 領土 × 重要度 × 支配 の合計。タスクを全部アーカイブにして、真っ白から始め直す", why: "WAVE を増やして広く治めるほど有利になるように。平均だと、増やしても支配が変わらなかったため", impact: "大" });
   if (!r.some(x => x.version === "v8")) r.push({ version: "v8", from: "2026-12-05", change: "国の支配を、省の支配を土地の大きさで平均したものに変える(国力 = 省ごとの国力の合計)。要再設定に落ちた WAVE を、省の支配に0として入れる", why: "治めていない省の土地まで、ほかの省の支配で数えて国力が大きく出ていたため。崩れた WAVE が多くても支配が100と出ていたため", impact: "大" });
   if (!r.some(x => x.version === "v7")) r.push({ version: "v7", from: f, change: "国力 = 国の領土 × 国の支配 ÷ 100。領土は拡大の積み上げ(維持の効きの分)と維持の土地、支配は治めているタスクの定着度の平均。WAVE のクリアで土地を引き継ぎ、想定を上げた分だけ土地が大きくなる", why: "実態の伴わない国力を避け、やるたびに増え・落ちれば減る形にするため", impact: "大" });
   return r.sort((a, b) => a.from < b.from ? -1 : 1);
@@ -648,13 +651,21 @@ function borderCard(d){
 
 /* 推移:国力・領土・支配・成長率 */
 function lineSvg(series, opt){
-  // series: [{dates, vals, color, width, dash, area}] dates aligned per series; opt: {from,to,lo,hi,fmt,bands,hlines,zero,unit}
+  // 倍の目盛り:値を2を底にした対数にして描く(13→26 と 450→900 が同じ高さだけ上がる)。0以下は描かない
+  if (opt && opt.log) {
+    const vs0 = series.flatMap(s => s.vals.filter(v => v != null && v > 0)); if (!vs0.length) return lineSvg(series, Object.assign({}, opt, { log: false }));
+    const lg = v => v != null && v > 0 ? Math.log2(v) : null, lo = Math.floor(Math.log2(Math.min(...vs0))), hi = Math.ceil(Math.log2(Math.max(...vs0)) + 0.15);
+    const fmtV = v => { const x = Math.pow(2, v); return x >= 100 ? String(Math.round(x)) : x >= 10 ? x.toFixed(0) : x >= 1 ? x.toFixed(1) : x.toFixed(2); };
+    return lineSvg(series.map(s => Object.assign({}, s, { vals: s.vals.map(lg), area: false })), Object.assign({}, opt, { log: false, lo: lo, hi: Math.max(hi, lo + 1), step: 1, fmt: fmtV,
+      hlines: (opt.hlines || []).map(h => Object.assign({}, h, { v: lg(h.v) })).filter(h => h.v != null) }));
+  }
+  // series: [{dates, vals, color, width, dash, area}] dates aligned per series; opt: {from,to,lo,hi,fmt,bands,hlines,zero,unit,step}
   const W = CW(), H = opt.h || 190, L = 8, Rm = 40, T = 14, B = 22, iw = W - L - Rm, ih = H - T - B;
   const allD = Array.from(new Set(series.flatMap(s => s.dates))).sort(); if (allD.length < 1) return "";
   const t0 = Date.parse(allD[0]), t1 = Date.parse(allD[allD.length - 1]), X = dt => L + (t1 === t0 ? iw / 2 : (Date.parse(dt) - t0) / (t1 - t0) * iw);
   const vs = series.flatMap(s => s.vals.filter(v => v != null)); let lo = opt.lo != null ? opt.lo : Math.min(...vs), hi = opt.hi != null ? opt.hi : Math.max(...vs);
   if (hi - lo < 1e-9) { hi = lo + 1; } const pad = (hi - lo) * 0.1; if (opt.lo == null) lo -= pad; if (opt.hi == null) hi += pad;
-  const st = niceStep(hi - lo); lo = Math.floor(lo / st) * st; hi = Math.ceil(hi / st) * st;
+  const st = opt.step || niceStep(hi - lo); lo = Math.floor(lo / st) * st; hi = Math.ceil(hi / st) * st;
   const Y = v => T + ih - (v - lo) / (hi - lo) * ih;
   let g = '<svg class="chart" viewBox="0 0 ' + W + " " + H + '">';
   (opt.bands || []).forEach(b => { const a = Math.max(X(allD[0]), X(b.from < allD[0] ? allD[0] : b.from)), z = b.to ? X(b.to > allD[allD.length - 1] ? allD[allD.length - 1] : b.to) : L + iw; if (z > a) g += '<rect x="' + a.toFixed(1) + '" y="' + T + '" width="' + (z - a).toFixed(1) + '" height="' + ih + '" fill="#F3EFE7" rx="6"/><text x="' + (a + 4).toFixed(1) + '" y="' + (T + 11) + '" font-size="9" fill="#9A9084">' + esc(b.label) + "</text>"; });
@@ -702,7 +713,7 @@ function trendCard(d){
       const last = hist[hist.length - 1];
       body = lineSvg([{ dates: hist.map(x => x.date), vals: hist.map(x => x.date >= f ? null : realOf(x)), color: "#C3BAAC", width: 1.6 },
                       { dates: hist.map(x => x.date), vals: hist.map(x => x.date >= f ? realOf(x) : null), color: COL.spark, area: true, dot: realOf(last).toFixed(1) }],
-                     { bands: bands.filter(b => b.from < f), lo: 0, vlines: hist[0].date < f ? [{ date: f, label: "v7" }] : [] });
+                     { bands: bands.filter(b => b.from < f), lo: 0, vlines: hist[0].date < f ? [{ date: f, label: eraName(d) }] : [], log: true });
       const vs = hist.filter(x => x.date >= f).map(realOf); if (vs.length) foot = '<div class="subline"><span>最高 <b>' + Math.max(...vs).toFixed(1) + "</b></span><span>平均 <b>" + (vs.reduce((a, b) => a + b, 0) / vs.length).toFixed(1) + "</b></span><span>名目 <b>" + (+last.power).toFixed(1) + "</b> ÷ 重要度の物価 <b>" + (+last.price || 1).toFixed(3) + "</b></span></div>";
     } else body = '<div class="empty">国力の記録がまだありません。</div>';
   } else if (t === "領土") {
@@ -713,7 +724,7 @@ function trendCard(d){
         '<div class="klg">' + tags.slice(0, 8).map(tg => '<span><i style="background:' + colorOf(tg) + '"></i>' + esc(tg) + "</span>").join("") + "</div>";
     } else body = '<div class="empty">領土の推移は、毎朝の国の記録が2日分たまると出ます(新しい計算の ' + md(f) + " から)。</div>";
   } else if (t === "支配") {
-    if (days.length >= 2) body = lineSvg([{ dates: days.map(x => x.date), vals: days.map(x => x.dominance), color: "#8A5A9E", dot: (+days[days.length - 1].dominance).toFixed(1) }], { lo: 0, hlines: [100].map(v => ({ v, label: "想定どおり" })) });
+    if (days.length >= 2) body = lineSvg([{ dates: days.map(x => x.date), vals: days.map(x => x.dominance), color: "#8A5A9E", dot: (+days[days.length - 1].dominance).toFixed(2) + "個分" }], { lo: 0, hlines: [1].map(v => ({ v, label: "1個分" })) });
     else body = '<div class="empty">支配の推移は、毎朝の国の記録が2日分たまると出ます。</div>';
   } else {
     const gr = growthOf(d).filter(x => !R || (x.date >= R.from && x.date <= R.to));
@@ -830,7 +841,7 @@ function heroCard(d){
   const duo = '<div class="duo">' + (gov && gov.value != null ? (() => { const g = gradeOf(+gov.value); return '<button type="button" class="mini" data-go="統治"><span>統治 ›</span><b class="' + (g < 0 ? "down" : "") + '">' + gtxt(g) + "</b><small>防復 " + gtxt(gradeOf(G.val["防復"])) + " ・ 安寧 " + gtxt(gradeOf(G.val["安寧"])) + "</small></button>"; })() : '<div class="mini"><span>統治</span><b>—</b></div>') +
     (pre && pre.value != null ? '<button type="button" class="mini" data-go="威信"><span>威信 ›</span><b class="' + (+pre.value < 0 ? "down" : "") + '">' + (+pre.value).toFixed(1) + "</b><small>実績 " + (+pre.P.実績).toFixed(1) + " × 統治 " + Math.round(pre.P.統治) + "% × 信用 " + Math.round(pre.P.信用) + "%</small></button>" : '<div class="mini"><span>威信</span><b>—</b></div>') + "</div>";
   return '<section class="sect hero"><div class="hh"><h3>国力</h3>' + pill + '</div><div class="hn"><b>' + real.toFixed(1) + "</b><small>実質(名目 " + (N.power || 0).toFixed(1) + " ÷ 重要度の物価 " + price.toFixed(3) + ")</small></div>" +
-    '<div class="flow"><div>国の領土<b>' + (N.territory || 0).toFixed(1) + "</b></div><span>×</span><div>国の支配<b>" + (N.dominance || 0).toFixed(1) + "</b></div><span>÷100 =</span><div>名目<b>" + (N.power || 0).toFixed(1) + "</b></div></div>" + natBand(d) + "</section>" + duo;
+    '<div class="flow"><div>国の領土<b>' + (N.territory || 0).toFixed(1) + "</b></div><span>×</span><div>国の支配<b>" + (N.dominance || 0).toFixed(2) + "<small style=\"font-size:.6em\">個分</small></b></div><span>=</span><div>名目<b>" + (N.power || 0).toFixed(1) + "</b></div></div>" + natBand(d) + "</section>" + duo;
 }
 function natBand(d){
   const N = d.national; if (!N || !N.ministries) return "";
@@ -1227,9 +1238,9 @@ function formulaHtml(){
   const eq = t => '<pre class="eq">' + esc(t) + "</pre>", note = t => '<p class="fx-n">' + t + "</p>";
   const tbl = (head, rows) => '<table class="fx-t"><thead><tr>' + head.map(x => "<th>" + esc(x) + "</th>").join("") + "</tr></thead><tbody>" + rows.map(r => "<tr>" + r.map(x => "<td>" + esc(x) + "</td>").join("") + "</tr>").join("") + "</tbody></table>";
   return '<div class="fx-top"><button type="button" class="linkbtn" data-fx-close>‹ 設定にもどる</button><b>計算式</b></div>' +
-    f("国力", eq("国力(名目) = 国の領土 × 国の支配 ÷ 100\n国の領土 = すべての省の(領土 × 重要度)の合計\n国の支配 = 省の支配を、その省の土地(領土 × 重要度)の大きさで重みづけした平均(2026-12-05から)\n省の国力 = その省の領土 × 重要度 × その省の支配 ÷ 100(足すと国力)\n国力(実質) = 名目 ÷ 重要度の物価") +
+    f("国力", eq("国力(名目) = 省ごとの(領土 × 重要度 × 支配)の合計(2026-12-05から)\n省の支配 = 質 × 広がり ÷ 100 = 治めている WAVE の(重み × 定着度 ÷ 100)の合計(「重み1の WAVE を想定どおり」= 1個分)\n  質 = 定着度の平均(要再設定に落ちた WAVE は0)、広がり = 受け持っている WAVE の重みの合計\n国の領土 = すべての省の(領土 × 重要度)の合計\n国の支配 = 国力 ÷ 国の領土(土地1あたり、平均して何個分で治めているか)\n国力(実質) = 名目 ÷ 重要度の物価") +
       tbl(["部品", "中身"], [["領土", "拡大(STAGE)のタスク:やるたびに 重み × 出来(量/50 × 質/50 × 進化の倍率)が積もり(重みはやった日のもので固定)、その省の「維持の効き」(維持のタスクの定着度 ÷ 100(1で止める)を重みで平均したもの。要再設定は0)の分だけ数える(作って残るSTAGEはそのまま)。維持(WAVE)のタスク:立ち上げの3回は STAGE の1回と同じ(重み × 出来)だけ積もり、進行中に上がると確定してそれ以上は増えない。要再設定に落ちると失い、待機中(やっていない)は数えない。WAVEをクリアすると、その維持の土地は「引き継いだ土地」になり、維持の効きの分だけ数える。進化しても重みは変わらない(進化の倍率は出来のほうにかける)。2026-12-03から"],
-        ["支配", "治めているタスク(進行中・定着・熟達の維持のタスク)の定着度の平均。定着度は、直近14回(行軍表の「定着」の日数)で想定の働きをどれだけ果たせたか:1回の出来 = 量/50 × 質/50、休んだ回は0。100 = 想定どおり、上限なし(2026-12-03から)。要再設定に落ちた維持のタスクは0として入る(2026-12-05から)。新規・待機中のタスクは入らない"],
+        ["支配", "質 × 広がり(WAVE 何個分、2026-12-05から)。質 = 治めているタスク(進行中・定着・熟達の維持のタスク)の定着度の平均。広がり = その重みの合計。重みは、想定のないタスクは1、想定のあるタスクは最初に想定が入ったときの真ん中を1とする固定の単位。定着度は、直近14回(行軍表の「定着」の日数)で想定の働きをどれだけ果たせたか:1回の出来 = 量/50 × 質/50、休んだ回は0。100 = 想定どおり、上限なし(2026-12-03から)。要再設定に落ちた維持のタスクは0として入る(2026-12-05から)。新規・待機中のタスクは入らない"],
         ["重要度", "依存(記録から自動で見出した省どうしの結びつき)+ 時勢(下)"],
         ["重要度の物価", "重要度の合計が膨らんだ分。実質国力はこれで割って、膨らみを取り除く"]]) +
       note("要因のタブの割り振りは、2つの日の差を、領土・支配・重要度(タスクまで分けるときは、タスクの点と重要度)にシャープレイ値で分けたもの。")) +
