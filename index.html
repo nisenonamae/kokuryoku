@@ -293,7 +293,7 @@ svg text{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 "use strict";
 /* 国力年報:毎朝の集計(docs/data/stats.json)を、非公開のリポジトリからトークンで読み、盤面に描く。
    図はすべて SVG で自前に描く(外の図の道具は使わない) */
-const APP_VERSION = "2026-12-04 k25";
+const APP_VERSION = "2026-12-04 k26";
 const KEY_CONN = "kokuryoku-conn", KEY_CACHE = "kokuryoku-cache", KEY_TAB = "kokuryoku-tab", KEY_CMP = "kokuryoku-cmp", KEY_RANGE = "kokuryoku-range";
 const STATS_PATH = "docs/data/stats.json";
 const GOV_PATH = "roadmap/gov/governance.json";   // 統治の計算の結果(行軍表が書き出す)
@@ -584,7 +584,7 @@ const v7From = d => { const h = d && d.nathist; return h && (h.v9from || h.from)
 const eraName = d => (d && d.nathist && d.nathist.v9from) ? "v9" : "v7";
 function rulesAll(d){
   const r = (d.rules || []).slice(), f = v7From(d);
-  if (!r.some(x => x.version === "v9") && d.nathist && d.nathist.v9from) r.push({ version: "v9", from: d.nathist.v9from, change: "支配を「質 × 広がり」(回っている WAVE 何個分)にする。国力 = 省ごとの 領土 × 重要度 × 支配 の合計。タスクを全部アーカイブにして、真っ白から始め直す", why: "WAVE を増やして広く治めるほど有利になるように。平均だと、増やしても支配が変わらなかったため", impact: "大" });
+  if (!r.some(x => x.version === "v9") && d.nathist && d.nathist.v9from) r.push({ version: "v9", from: d.nathist.v9from, change: "支配を「質 × 広がり」(回っている WAVE 何個分)にする。国力 = 省ごとの 領土 × 重要度 × 支配 の合計。タスクを全部アーカイブにして、真っ白から始め直す。STAGE の土地は、WAVE の段が落ちると前線を、要再設定に落ちると受け持ち分を失う(維持の効きで灰色にするのはやめる)", why: "WAVE を増やして広く治めるほど有利になるように。平均だと、増やしても支配が変わらなかったため。土地が際限なく積み上がるだけだと根拠が無いので、崩れたら失い、耐え抜いた分が残るように", impact: "大" });
   if (!r.some(x => x.version === "v8")) r.push({ version: "v8", from: "2026-12-05", change: "国の支配を、省の支配を土地の大きさで平均したものに変える(国力 = 省ごとの国力の合計)。要再設定に落ちた WAVE を、省の支配に0として入れる", why: "治めていない省の土地まで、ほかの省の支配で数えて国力が大きく出ていたため。崩れた WAVE が多くても支配が100と出ていたため", impact: "大" });
   if (!r.some(x => x.version === "v7")) r.push({ version: "v7", from: f, change: "国力 = 国の領土 × 国の支配 ÷ 100。領土は拡大の積み上げ(維持の効きの分)と維持の土地、支配は治めているタスクの定着度の平均。WAVE のクリアで土地を引き継ぎ、想定を上げた分だけ土地が大きくなる", why: "実態の伴わない国力を避け、やるたびに増え・落ちれば減る形にするため", impact: "大" });
   return r.sort((a, b) => a.from < b.from ? -1 : 1);
@@ -635,7 +635,7 @@ function mapCard(d){
   const ms = Object.values(N.ministries || {}), held = ms.reduce((a, m) => a + (m.held_v || 0) + (m.partial_v || 0), 0), lost = ms.reduce((a, m) => a + (m.lost_v || 0), 0);
   const last = H.days.length ? H.days[H.days.length - 1].date : null, unit = H.map.unit || 2;
   return '<section class="sect"><h3>国の地図<small>六角形1つ = 土地 ' + unit + "</small></h3>" + hexMapSvg(H.map, { glow: true, last }) +
-    '<div class="hleg"><span><i class="hx" style="background:var(--ink)"></i>守っている</span><span><i class="hx" style="background:repeating-linear-gradient(45deg,#26221E 0 2px,#9a948c 2px 5px)"></i>立ち上げ中</span><span><i class="hx" style="background:#E5DED0"></i>失地(取ったのに守れていない)</span><span><i class="hx" style="background:#fff;box-shadow:inset 0 0 0 2px #FFC94A"></i>きのう取った</span></div>' +
+    '<div class="hleg"><span><i class="hx" style="background:var(--ink)"></i>守っている</span><span><i class="hx" style="background:repeating-linear-gradient(45deg,#26221E 0 2px,#9a948c 2px 5px)"></i>立ち上げ中</span><span><i class="hx" style="background:#E5DED0"></i>失地(取ったのに失った)</span><span><i class="hx" style="background:#fff;box-shadow:inset 0 0 0 2px #FFC94A"></i>きのう取った</span></div>' +
     '<div class="tri"><div>守っている<b>' + held.toFixed(0) + "</b></div><div>失地<b" + (lost > 0 ? ' class="down"' : "") + ">" + lost.toFixed(0) + '</b></div><div>取り戻すには<b class="sm">維持を立て直す</b></div></div></section>';
 }
 function borderCard(d){
@@ -879,20 +879,22 @@ function cityCard(d){
   g += '<line x1="0" x2="' + W + '" y1="' + ya.toFixed(1) + '" y2="' + ya.toFixed(1) + '" stroke="#26221E" stroke-dasharray="4 3"/><rect x="' + (W - 80) + '" y="' + (ya - 15).toFixed(1) + '" width="76" height="13" rx="6" fill="#26221E"/><text x="' + (W - 75) + '" y="' + (ya - 5.5).toFixed(1) + '" font-size="9" fill="#fff" font-weight="800">国の支配 ' + dv.toFixed(1) + "</text></svg>";
   return '<section class="sect"><h3>国の街並み<small>建物1つ = 治めているタスク。高さが定着度、足場は立ち上げ中、がれきは落ちたタスク</small></h3>' + g + "</section>";
 }
+/* STAGE で取った土地のうち残っている割合(2026-12-05から:失った分は帳簿どおり。それより前は維持の効き) */
+function keptOf(dt){ if (dt.stage_lost == null) return dt.h || 0; const t = dt.stage_total || 0; return t > 0 ? Math.max(0, (t - dt.stage_lost) / t) : 1; }
 /* 城壁:維持のタスクをれんが(幅 = 重み)にして省ごとに組む。ひびは要再設定、点線は立ち上げ中 */
 function wallCard(d){
   const ms = natMs(d).map(m => { const dt = m.detail || {}, ws = (dt.waves || []).filter(w => !["待機中", "休止中", "達成済み", "アーカイブ", "実験終了"].includes(w.status) && (w.w || 0) > 0);
-    return { m, ws, base: (dt.stage_total || 0) + (dt.inherit_total || 0), h: dt.h || 0 }; }).filter(x => x.ws.length && x.base > 0).sort((a, b) => b.base * (b.m.weight || 1) - a.base * (a.m.weight || 1)).slice(0, 6);
+    const nw = dt.stage_lost != null; return { m, ws, nw, base: (dt.stage_total || 0) + (dt.inherit_total || 0), held: nw ? (dt.stage_total || 0) - (dt.stage_lost || 0) + (dt.inherit_total || 0) : ((dt.stage_total || 0) + (dt.inherit_total || 0)) * (dt.h || 0), front: dt.front || 0, h: dt.h || 0 }; }).filter(x => x.ws.length && x.base > 0).sort((a, b) => b.base * (b.m.weight || 1) - a.base * (a.m.weight || 1)).slice(0, 6);
   if (!ms.length) return "";
   const W = CW(), WW = W - 46;
-  const one = x => { const sw = x.ws.reduce((a, w) => a + w.w, 0); let xx = 0, g = '<svg class="chart" viewBox="0 0 ' + W + ' 46"><text x="0" y="10" font-size="9" fill="#6E665C">' + esc(nameOfTag(x.m.tag)) + " ・ 維持の効き " + Math.round(x.h * 100) + "%</text>";
+  const one = x => { const sw = x.ws.reduce((a, w) => a + w.w, 0); let xx = 0, g = '<svg class="chart" viewBox="0 0 ' + W + ' 46"><text x="0" y="10" font-size="9" fill="#6E665C">' + esc(nameOfTag(x.m.tag)) + (x.nw ? (x.front > 0.05 ? " ・ 前線 " + x.front.toFixed(1) : " ・ 全部固めた") : " ・ 維持の効き " + Math.round(x.h * 100) + "%") + "</text>";
     x.ws.forEach(w => { const bw = w.w / sw * WW, c = colorOf(x.m.tag);
       if (w.status === "要再設定") g += '<rect x="' + (xx + 1).toFixed(1) + '" y="16" width="' + Math.max(1, bw - 2).toFixed(1) + '" height="22" rx="3" fill="#F7E4DF" stroke="#B5432F"/><path d="M' + (xx + bw * 0.3).toFixed(1) + " 17 l" + (bw * 0.15).toFixed(1) + " 8 l-" + (bw * 0.1).toFixed(1) + " 5 l" + (bw * 0.2).toFixed(1) + ' 8" stroke="#B5432F" fill="none" stroke-width="1.3"/>';
       else if (w.status === "新規") { const f = Math.min(1, (w.done || 0) / 3); g += '<rect x="' + (xx + 1).toFixed(1) + '" y="16" width="' + Math.max(1, bw - 2).toFixed(1) + '" height="22" rx="3" fill="none" stroke="' + c + '" stroke-dasharray="3 2"/><rect x="' + (xx + 1).toFixed(1) + '" y="' + (16 + 22 * (1 - f)).toFixed(1) + '" width="' + Math.max(1, bw - 2).toFixed(1) + '" height="' + (22 * f).toFixed(1) + '" rx="3" fill="' + c + '" opacity=".55"/>'; }
       else g += '<rect x="' + (xx + 1).toFixed(1) + '" y="16" width="' + Math.max(1, bw - 2).toFixed(1) + '" height="22" rx="3" fill="' + c + '"><title>' + esc(w.name) + "</title></rect>";
       xx += bw; });
-    const held = x.base * x.h; return g + '<text x="' + (W - 2) + '" y="32" font-size="11" font-weight="800" text-anchor="end" fill="#26221E">' + held.toFixed(0) + '<tspan font-size="8" fill="#9A9084">/' + x.base.toFixed(0) + "</tspan></text></svg>"; };
-  return '<section class="sect"><h3>城壁<small>れんが = 維持のタスク(幅が重み)。欠けた分だけ、取った土地(右の数)を守れていない</small></h3>' + ms.map(one).join("") + "</section>";
+    const held = x.held; return g + '<text x="' + (W - 2) + '" y="32" font-size="11" font-weight="800" text-anchor="end" fill="#26221E">' + held.toFixed(0) + '<tspan font-size="8" fill="#9A9084">/' + x.base.toFixed(0) + "</tspan></text></svg>"; };
+  return '<section class="sect"><h3>城壁<small>れんが = 維持のタスク(幅が重み)。右の数は 残っている土地 / 取った土地。WAVE の段が落ちると前線を、要再設定に落ちると受け持ち分を失う</small></h3>' + ms.map(one).join("") + "</section>";
 }
 /* 国民の構成:タスクの段の人口ピラミッド。点線が1週間前 */
 function peopleCard(d){
@@ -911,7 +913,7 @@ function peopleCard(d){
 function sourceCard(d){
   const N = d.national || {}, dom = (N.dominance || 0) / 100, T = [];
   natMs(d).forEach(m => { const dt = m.detail || {}, I = m.weight || 0;
-    (dt.stages || []).forEach(x => { const v = (x.land || 0) * (x.keep ? 1 : (dt.h || 0)) * I * dom; if (v > 0) T.push({ name: x.name, tag: m.tag, v }); });
+    (dt.stages || []).forEach(x => { const v = (x.land || 0) * (x.keep ? 1 : keptOf(dt)) * I * dom; if (v > 0) T.push({ name: x.name, tag: m.tag, v }); });
     (dt.waves || []).forEach(x => { const v = (x.land || 0) * I * dom; if (v > 0) T.push({ name: x.name, tag: m.tag, v }); }); });
   if (!T.length) return "";
   T.sort((a, b) => b.v - a.v); const top = T.slice(0, 9), rest = T.slice(9).reduce((a, x) => a + x.v, 0); if (rest > 0) top.push({ name: "ほか " + (T.length - 9), tag: null, v: rest });
@@ -1239,7 +1241,7 @@ function formulaHtml(){
   const tbl = (head, rows) => '<table class="fx-t"><thead><tr>' + head.map(x => "<th>" + esc(x) + "</th>").join("") + "</tr></thead><tbody>" + rows.map(r => "<tr>" + r.map(x => "<td>" + esc(x) + "</td>").join("") + "</tr>").join("") + "</tbody></table>";
   return '<div class="fx-top"><button type="button" class="linkbtn" data-fx-close>‹ 設定にもどる</button><b>計算式</b></div>' +
     f("国力", eq("国力(名目) = 省ごとの(領土 × 重要度 × 支配)の合計(2026-12-05から)\n省の支配 = 質 × 広がり ÷ 100 = 治めている WAVE の(重み × 定着度 ÷ 100)の合計(「重み1の WAVE を想定どおり」= 1個分)\n  質 = 定着度の平均(要再設定に落ちた WAVE は0)、広がり = 受け持っている WAVE の重みの合計\n国の領土 = すべての省の(領土 × 重要度)の合計\n国の支配 = 国力 ÷ 国の領土(土地1あたり、平均して何個分で治めているか)\n国力(実質) = 名目 ÷ 重要度の物価") +
-      tbl(["部品", "中身"], [["領土", "拡大(STAGE)のタスク:やるたびに 重み × 出来(量/50 × 質/50 × 進化の倍率)が積もり(重みはやった日のもので固定)、その省の「維持の効き」(維持のタスクの定着度 ÷ 100(1で止める)を重みで平均したもの。要再設定は0)の分だけ数える(作って残るSTAGEはそのまま)。維持(WAVE)のタスク:立ち上げの3回は STAGE の1回と同じ(重み × 出来)だけ積もり、進行中に上がると確定してそれ以上は増えない。要再設定に落ちると失い、待機中(やっていない)は数えない。WAVEをクリアすると、その維持の土地は「引き継いだ土地」になり、維持の効きの分だけ数える。進化しても重みは変わらない(進化の倍率は出来のほうにかける)。2026-12-03から"],
+      tbl(["部品", "中身"], [["領土", "拡大(STAGE)のタスク:やるたびに 重み × 出来(量/50 × 質/50 × 進化の倍率)が積もり(重みはやった日のもので固定)、取った土地は、受け持っている WAVE(進行中より上)が重みの割合で守る。WAVE の段が上がる(進行中→定着→熟達)とそこまでの土地が固まり、段が落ちる(熟達→定着・定着→進行中)と最後に固めてから増えた土地(前線)のうちその WAVE の受け持ち分を、要再設定に落ちると土地全体のうち受け持ち分を失う(戻らない。2026-12-05から。それまでは維持の効きの分だけ数えていた)。進行中のうちに休む・休止・待機・アーカイブでは失わない(作って残るSTAGEはそのまま)。維持(WAVE)のタスク:立ち上げの3回は STAGE の1回と同じ(重み × 出来)だけ積もり、進行中に上がると確定してそれ以上は増えない。要再設定に落ちると失い、待機中(やっていない)は数えない。WAVEをクリアすると、その維持の土地は「引き継いだ土地」になる。進化しても重みは変わらない(進化の倍率は出来のほうにかける)。2026-12-03から"],
         ["支配", "質 × 広がり(WAVE 何個分、2026-12-05から)。質 = 治めているタスク(進行中・定着・熟達の維持のタスク)の定着度の平均。広がり = その重みの合計。重みは、想定のないタスクは1、想定のあるタスクは最初に想定が入ったときの真ん中を1とする固定の単位。定着度は、直近14回(行軍表の「定着」の日数)で想定の働きをどれだけ果たせたか:1回の出来 = 量/50 × 質/50、休んだ回は0。100 = 想定どおり、上限なし(2026-12-03から)。要再設定に落ちた維持のタスクは0として入る(2026-12-05から)。新規・待機中のタスクは入らない"],
         ["重要度", "依存(記録から自動で見出した省どうしの結びつき)+ 時勢(下)"],
         ["重要度の物価", "重要度の合計が膨らんだ分。実質国力はこれで割って、膨らみを取り除く"]]) +
