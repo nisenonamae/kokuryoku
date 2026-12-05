@@ -293,7 +293,7 @@ svg text{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 "use strict";
 /* 国力年報:毎朝の集計(docs/data/stats.json)を、非公開のリポジトリからトークンで読み、盤面に描く。
    図はすべて SVG で自前に描く(外の図の道具は使わない) */
-const APP_VERSION = "2026-12-04 k26";
+const APP_VERSION = "2026-12-05 k27";
 const KEY_CONN = "kokuryoku-conn", KEY_CACHE = "kokuryoku-cache", KEY_TAB = "kokuryoku-tab", KEY_CMP = "kokuryoku-cmp", KEY_RANGE = "kokuryoku-range";
 const STATS_PATH = "docs/data/stats.json";
 const GOV_PATH = "roadmap/gov/governance.json";   // 統治の計算の結果(行軍表が書き出す)
@@ -593,7 +593,10 @@ const glyphTile = (tag, sz) => { const g = MIN_GLYPH[tagOf(tag)] || ""; return '
 const glyphSvg = (tag, x, y, sz, op) => '<g transform="translate(' + x.toFixed(1) + "," + y.toFixed(1) + ')"' + (op != null ? ' opacity="' + op + '"' : "") + '><rect width="' + sz + '" height="' + sz + '" rx="' + (sz * 0.28).toFixed(1) + '" fill="#fff"/><svg x="' + (sz * 0.14).toFixed(1) + '" y="' + (sz * 0.14).toFixed(1) + '" width="' + (sz * 0.72).toFixed(1) + '" height="' + (sz * 0.72).toFixed(1) + '" viewBox="0 0 24 24" fill="none" stroke="' + colorOf(tag) + '" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">' + (MIN_GLYPH[tagOf(tag)] || "") + "</svg></g>";
 const priceNow = d => { const ph = d.power_history || []; return ph.length ? (+ph[ph.length - 1].price || 1) : 1; };
 
-/* 国の地図:六角形1マス = 国の土地(土地 × 重要度)いくつか。省の色が守っている土地、斜線が立ち上げ中、薄い所が失地 */
+/* 国の地図:六角形1マス = 国の土地(土地 × 重要度)いくつか。濃い省の色が維持(WAVE・引き継いだ)、省の色が拡大(STAGEの固めた分)、斜線が立ち上げ中(WAVEの新規・STAGEの前線)、薄い所が失地。
+   維持と拡大(固まった土地)のまわりを、省の色の濃い線(城壁)で囲む。マスの種類 k=維持 h=拡大 p=立ち上げ中 l=失地(12/05 より前の記録は k が無く、h が守っている土地全部) */
+const HELD = k => k === "k" || k === "h";
+const hexMix = (c, t, a) => { const h = x => parseInt(x, 16), A = [1, 3, 5].map(i => h(c.slice(i, i + 2))), B = [1, 3, 5].map(i => h(t.slice(i, i + 2))); return "#" + A.map((v, i) => Math.round(v * (1 - a) + B[i] * a).toString(16).padStart(2, "0")).join(""); };
 function hexMapSvg(map, opt){
   opt = opt || {}; const cells = Object.entries((map && map.cells) || {}); if (!cells.length) return "";
   const s = 10, r3 = Math.sqrt(3), P = k => { const [q, r] = k.split(",").map(Number); return [s * r3 * (q + r / 2), s * 1.5 * r]; };
@@ -601,24 +604,30 @@ function hexMapSvg(map, opt){
   const pts = cells.map(([k]) => P(k)), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   const x0 = Math.min(...xs) - s * 1.2, x1 = Math.max(...xs) + s * 1.2, y0 = Math.min(...ys) - s * 1.2, y1 = Math.max(...ys) + s * 1.2;
   const tags = Array.from(new Set(cells.map(([, v]) => v[0])));
-  const dates = cells.filter(([, v]) => v[1] === "h").map(([, v]) => v[2]).sort(), dmin = dates[0], dmax = opt.last || dates[dates.length - 1];
+  const dates = cells.filter(([, v]) => HELD(v[1])).map(([, v]) => v[2]).sort(), dmin = dates[0], dmax = opt.last || dates[dates.length - 1];
   let g = '<svg class="hexmap" viewBox="' + x0.toFixed(1) + " " + y0.toFixed(1) + " " + (x1 - x0).toFixed(1) + " " + (y1 - y0).toFixed(1) + '" role="img" aria-label="国の地図"><defs>' +
     tags.map((t, i) => '<pattern id="hp' + i + '" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="' + colorOf(t) + '" opacity=".45"/><rect width="2.2" height="5" fill="' + colorOf(t) + '"/></pattern>').join("") + "</defs>";
   const upto = opt.upto || dmax, span = Math.max(1, (Date.parse(dmax) - Date.parse(dmin || dmax)) / 864e5);
   cells.forEach(([k, v]) => {
     const [x, y] = P(k), c = colorOf(v[0]), i = tags.indexOf(v[0]);
     if (opt.mode === "age") {
-      if (v[1] !== "h" || v[2] > upto) { g += '<path d="' + hx(x, y, s * 0.97) + '" fill="#EFE9DE" stroke="#F6F3EC" stroke-width="1"/>'; return; }
+      if (!HELD(v[1]) || v[2] > upto) { g += '<path d="' + hx(x, y, s * 0.97) + '" fill="#EFE9DE" stroke="#F6F3EC" stroke-width="1"/>'; return; }
       const age = (Date.parse(upto) - Date.parse(v[2])) / 864e5, op = 0.38 + 0.62 * Math.min(1, age / Math.max(7, span));
       g += '<path d="' + hx(x, y, s * 0.97) + '" fill="' + c + '" fill-opacity="' + op.toFixed(2) + '" stroke="#fff" stroke-width="1.1"/>';
       return;
     }
-    const f = v[1] === "h" ? 'fill="' + c + '"' : v[1] === "p" ? 'fill="url(#hp' + i + ')"' : 'fill="' + c + '" fill-opacity=".16"';
+    const f = v[1] === "k" ? 'fill="' + hexMix(c, "#101010", .38) + '"' : v[1] === "h" ? 'fill="' + c + '"' : v[1] === "p" ? 'fill="url(#hp' + i + ')"' : 'fill="' + c + '" fill-opacity=".16"';
     g += '<path d="' + hx(x, y, s * 0.97) + '" ' + f + ' stroke="' + (v[1] === "l" ? "#F6F3EC" : "#fff") + '" stroke-width="1.1"/>';
-    if (v[1] === "h" && v[2] === dmax && opt.glow) g += '<path d="' + hx(x, y, s * 0.97) + '" fill="none" stroke="#FFC94A" stroke-width="2"/>';
   });
+  if (opt.mode !== "age") {   // 城壁:省ごとに、固まった土地(維持・拡大)のまわりを省の色の濃い線で囲む
+    const at = new Map(cells), EN = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
+    cells.forEach(([k, v]) => { if (!HELD(v[1])) return; const [q, r] = k.split(",").map(Number), [x, y] = P(k), col = hexMix(colorOf(v[0]), "#000000", .55);
+      const vs = [0, 1, 2, 3, 4, 5].map(j => { const a = Math.PI / 180 * (60 * j - 30); return [x + s * Math.cos(a), y + s * Math.sin(a)]; });
+      EN.forEach(([dq, dr], j) => { const n = at.get((q + dq) + "," + (r + dr)); if (n && n[0] === v[0] && HELD(n[1])) return; const a = vs[j], b = vs[(j + 1) % 6];
+        g += '<line x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1) + '" stroke="' + col + '" stroke-width="2.6" stroke-linecap="round"/>'; }); });
+  }
   if (opt.mode === "age" && opt.border) {   // 前の国境:border の日までに取った土地のまわり
-    const inset = new Set(cells.filter(([, v]) => v[1] === "h" && v[2] <= opt.border).map(([k]) => k));
+    const inset = new Set(cells.filter(([, v]) => HELD(v[1]) && v[2] <= opt.border).map(([k]) => k));
     const NB = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]];
     inset.forEach(k => { const [q, r] = k.split(",").map(Number), [x, y] = P(k);
       NB.forEach(([dq, dr]) => { if (inset.has((q + dq) + "," + (r + dr))) return; const [nx, ny] = P((q + dq) + "," + (r + dr)), mx = (x + nx) / 2, my = (y + ny) / 2, a = Math.atan2(ny - y, nx - x) + Math.PI / 2, L = s * 0.57;
@@ -630,19 +639,41 @@ function hexMapSvg(map, opt){
     g += glyphSvg(t, cx - sz / 2, cy - sz / 2, sz, core.length ? null : ".6"); });
   return g + "</svg>";
 }
+/* 3D:国の規模を見る。高さ = 省の支配(いちばん深い省を最大に)、維持はいちばん高い濃い芯、拡大はその外、立ち上げ中は低い斜線、失地は地面 */
+function hex3dSvg(map, doms){ const cells = Object.entries((map && map.cells) || {}); if (!cells.length) return "";
+  const s = 10, r3 = Math.sqrt(3), sq = 0.62, H = 30, P = k => { const [q, r] = k.split(",").map(Number); return [s * r3 * (q + r / 2), s * 1.5 * r]; };
+  const tags = Array.from(new Set(cells.map(([, v]) => v[0]))), dmax = Math.max(0, ...tags.map(t => +doms[t] || 0));
+  const top = (t, k) => { const d = dmax > 0 ? Math.max(0, +doms[t] || 0) / dmax : 0, base = 3 + H * d; return k === "l" ? 0 : k === "p" ? base * .45 : k === "h" ? base : k === "k" ? base * 1.12 : 0; };
+  const hv = (x, y) => [0, 1, 2, 3, 4, 5].map(i => { const a = Math.PI / 180 * (60 * i - 30); return [x + s * .97 * Math.cos(a), y + s * .97 * Math.sin(a) * sq]; });
+  const poly = p => "M" + p.map(v => v[0].toFixed(1) + "," + v[1].toFixed(1)).join(" L") + "Z";
+  const pts = cells.map(([k, v]) => { const [x, y] = P(k); return [x, y * sq, top(v[0], v[1])]; }), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const x0 = Math.min(...xs) - 14, x1 = Math.max(...xs) + 14, y0 = Math.min(...pts.map(p => p[1] - p[2])) - 30, y1 = Math.max(...ys) + 12;
+  let g = '<svg class="hexmap" viewBox="' + x0.toFixed(1) + " " + y0.toFixed(1) + " " + (x1 - x0).toFixed(1) + " " + (y1 - y0).toFixed(1) + '" role="img" aria-label="国の地図(3D)"><defs>' +
+    tags.map((t, i) => '<pattern id="h3p' + i + '" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="' + colorOf(t) + '" opacity=".45"/><rect width="2.2" height="5" fill="' + colorOf(t) + '"/></pattern>').join("") + "</defs>";
+  cells.slice().sort((a, b) => P(a[0])[1] - P(b[0])[1] || P(a[0])[0] - P(b[0])[0]).forEach(([k, v]) => {
+    const c = colorOf(v[0]), hh = top(v[0], v[1]), [x, yy] = P(k), yb = yy * sq, T = hv(x, yb - hh), B = hv(x, yb);
+    const base = v[1] === "k" ? hexMix(c, "#101010", .38) : v[1] === "h" ? c : v[1] === "p" ? hexMix(c, "#F6F3EC", .45) : "#D9D1C1";
+    if (hh > .5) [[0, 1], [1, 2], [2, 3]].forEach(([a, b], j) => { g += '<path d="' + poly([T[a], T[b], B[b], B[a]]) + '" fill="' + hexMix(base, "#000000", j === 1 ? .36 : .24) + '" stroke="' + hexMix(base, "#000000", .45) + '" stroke-width=".3"/>'; });
+    g += '<path d="' + poly(T) + '" fill="' + (v[1] === "p" ? "url(#h3p" + tags.indexOf(v[0]) + ")" : v[1] === "l" ? "#E2DBCD" : base) + '" stroke="#ffffffaa" stroke-width=".8"/>'; });
+  tags.forEach(t => { const mine = cells.filter(([, v]) => v[0] === t && v[1] !== "l"); if (!mine.length) return; const ps = mine.map(([k]) => P(k)), cx = ps.reduce((a, p) => a + p[0], 0) / ps.length;
+    const hi = Math.min(...mine.map(([k, v]) => P(k)[1] * sq - top(v[0], v[1]))), sz = 15; g += glyphSvg(t, cx - sz / 2, hi - sz - 6, sz); });
+  return g + "</svg>"; }
+const KEY_HEX3 = "kokuryoku-hex3";
 function mapCard(d){
   const H = NH(d), N = d.national || {}; if (!H || !H.map || !H.map.cells) return '<section class="sect"><h3>国の地図</h3><div class="empty">国の地図は、毎朝の計算で国の記録が残りはじめると出ます(12/02 の朝から)。</div></section>';
   const ms = Object.values(N.ministries || {}), held = ms.reduce((a, m) => a + (m.held_v || 0) + (m.partial_v || 0), 0), lost = ms.reduce((a, m) => a + (m.lost_v || 0), 0);
   const last = H.days.length ? H.days[H.days.length - 1].date : null, unit = H.map.unit || 2;
-  return '<section class="sect"><h3>国の地図<small>六角形1つ = 土地 ' + unit + "</small></h3>" + hexMapSvg(H.map, { glow: true, last }) +
-    '<div class="hleg"><span><i class="hx" style="background:var(--ink)"></i>守っている</span><span><i class="hx" style="background:repeating-linear-gradient(45deg,#26221E 0 2px,#9a948c 2px 5px)"></i>立ち上げ中</span><span><i class="hx" style="background:#E5DED0"></i>失地(取ったのに失った)</span><span><i class="hx" style="background:#fff;box-shadow:inset 0 0 0 2px #FFC94A"></i>きのう取った</span></div>' +
+  const v3 = lsGet(KEY_HEX3, false), doms = {}; Object.entries(N.ministries || {}).forEach(([t, m]) => { doms[t] = +m.dominance || 0; });
+  const sw = '<div class="chips" style="margin:.1rem 0 .3rem">' + [["0", "見下ろし"], ["1", "3D"]].map(([v, l]) => '<button type="button" data-hex3="' + v + '" aria-pressed="' + ((v === "1") === !!v3) + '">' + l + "</button>").join("") + "</div>";
+  return '<section class="sect"><h3>国の地図<small>六角形1つ = 土地 ' + unit + "</small></h3>" + sw + (v3 ? hex3dSvg(H.map, doms) : hexMapSvg(H.map, { last })) +
+    '<div class="hleg"><span><i class="hx" style="background:#151515"></i>維持</span><span><i class="hx" style="background:#5a5550"></i>拡大</span><span><i class="hx" style="background:repeating-linear-gradient(45deg,#26221E 0 2px,#9a948c 2px 5px)"></i>立ち上げ中</span><span><i class="hx" style="background:#E5DED0"></i>失地(取ったのに失った)</span>' + (v3 ? '<span>高さ = 支配</span>' : '<span><i class="ln"></i>城壁(固まった土地のまわり)</span>') + '</div>' +
     '<div class="tri"><div>守っている<b>' + held.toFixed(0) + "</b></div><div>失地<b" + (lost > 0 ? ' class="down"' : "") + ">" + lost.toFixed(0) + '</b></div><div>取り戻すには<b class="sm">維持を立て直す</b></div></div></section>';
 }
 function borderCard(d){
   const H = NH(d); if (!H || !H.map || !H.map.cells || !H.days.length) return "";
   const dates = H.days.map(x => x.date), last = dates[dates.length - 1], pick = lsGet(KEY_HEXD, null), upto = pick && dates.includes(pick) ? pick : last;
   const back7 = new Date(Date.parse(upto + "T00:00:00Z") - 7 * 864e5).toISOString().slice(0, 10), border = dates.filter(x => x <= back7).pop();
-  const i = dates.indexOf(upto), cnt = Object.values(H.map.cells).filter(v => v[1] === "h"), gained = cnt.filter(v => v[2] <= upto && (!border || v[2] > border)).length;
+  const i = dates.indexOf(upto), cnt = Object.values(H.map.cells).filter(v => HELD(v[1])), gained = cnt.filter(v => v[2] <= upto && (!border || v[2] > border)).length;
   return '<section class="sect"><h3>国境の移り変わり<small>古い土地ほど濃く、新しく取った土地ほど薄い</small></h3>' + hexMapSvg(H.map, { mode: "age", upto, border, last }) +
     '<div class="hleg">' + (border ? '<span><i class="ln"></i>' + md(border) + " の国境</span>" : "<span>記録が1週間たまると、前の国境の線が出ます</span>") + "</div>" +
     '<div class="scrub"><span>' + md(dates[0]) + '</span><input type="range" min="0" max="' + (dates.length - 1) + '" value="' + i + '" data-hexd aria-label="その日の国の形"><span>' + (upto === last ? "今" : md(upto)) + "</span></div>" +
@@ -1333,6 +1364,7 @@ async function load(){
     const ps = e.target.closest("[data-psub]"); if (ps) { lsSet(KEY_PSUB, ps.dataset.psub); render(); return; }
     const go = e.target.closest("[data-go]"); if (go) { lsSet(KEY_TAB, go.dataset.go); render(); window.scrollTo && window.scrollTo(0, 0); return; }
     const tr = e.target.closest("[data-trend]"); if (tr) { lsSet(KEY_TREND, tr.dataset.trend); render(); return; }
+    const h3 = e.target.closest("[data-hex3]"); if (h3) { lsSet(KEY_HEX3, h3.dataset.hex3 === "1"); const y = scrollY; render(); scrollTo(0, y); return; }
     const fc = e.target.closest("[data-fac]"); if (fc) { lsSet(KEY_FAC, fc.dataset.fac); render(); return; }
     const rb = e.target.closest("[data-range]"); if (rb) { const R0 = DATA && rangeOf(DATA); lsSet(KEY_RANGE, rb.dataset.range === "custom" ? { mode: "custom", from: R0 && R0.from, to: R0 && R0.to } : { mode: rb.dataset.range }); render(); return; }
     const cb = e.target.closest("[data-cmp]"); if (cb) { const m = lsGet(KEY_CMP, { mode: "1" }); lsSet(KEY_CMP, cb.dataset.cmp === "custom" ? { mode: "custom", from: m.from, to: m.to } : { mode: cb.dataset.cmp }); render(); return; }
