@@ -295,7 +295,7 @@ svg text{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 "use strict";
 /* 国力年報:毎朝の集計(docs/data/stats.json)を、非公開のリポジトリからトークンで読み、盤面に描く。
    図はすべて SVG で自前に描く(外の図の道具は使わない) */
-const APP_VERSION = "2026-12-05 k28";
+const APP_VERSION = "2026-12-05 k29";
 const KEY_CONN = "kokuryoku-conn", KEY_CACHE = "kokuryoku-cache", KEY_TAB = "kokuryoku-tab", KEY_CMP = "kokuryoku-cmp", KEY_RANGE = "kokuryoku-range";
 const STATS_PATH = "docs/data/stats.json";
 const GOV_PATH = "roadmap/gov/governance.json";   // 統治の計算の結果(行軍表が書き出す)
@@ -680,7 +680,7 @@ function hex3dSvg(map, doms, view){ const cells = Object.entries((map && map.cel
 function h3Mount(){ const box = document.getElementById("h3box"); if (!box || box.__h3) return; box.__h3 = 1; let st = null;
   const draw = () => { const d = DATA, H = d && NH(d), N = (d && d.national) || {}, doms = {}; Object.entries(N.ministries || {}).forEach(([t, m]) => { doms[t] = +m.dominance || 0; }); if (H && H.map) box.innerHTML = hex3dSvg(H.map, doms, H3); const lab = document.getElementById("h3ang"); if (lab) lab.textContent = Math.round(H3.pitch) + "°"; };
   box.addEventListener("pointerdown", e => { st = { x: e.clientX, y: e.clientY, yaw: H3.yaw, pitch: H3.pitch }; box.setPointerCapture(e.pointerId); e.preventDefault(); });
-  box.addEventListener("pointermove", e => { if (!st) return; H3.yaw = st.yaw + (e.clientX - st.x) * .5; H3.pitch = Math.max(15, Math.min(90, st.pitch + (e.clientY - st.y) * .35)); if (!box.__raf) box.__raf = requestAnimationFrame(() => { box.__raf = 0; draw(); }); });
+  box.addEventListener("pointermove", e => { if (!st) return; H3.yaw = st.yaw - (e.clientX - st.x) * .5; H3.pitch = Math.max(15, Math.min(90, st.pitch + (e.clientY - st.y) * .35)); if (!box.__raf) box.__raf = requestAnimationFrame(() => { box.__raf = 0; draw(); }); });
   const end = () => { if (!st) return; st = null; try { localStorage.setItem("kokuryoku-h3v", JSON.stringify(H3)); } catch (e) {} };
   box.addEventListener("pointerup", end); box.addEventListener("pointercancel", end);
   box.__draw = draw; }
