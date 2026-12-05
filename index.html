@@ -252,6 +252,8 @@ svg text{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 .mini{display:block;text-align:left;border:1px solid #E3DCCE;border-radius:16px;background:#fff;padding:.5rem .75rem .55rem;cursor:pointer;font:inherit;color:inherit}
 .mini span{display:block;font-size:.82rem;font-weight:800}.mini b{display:block;font-size:1.5rem;font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums}.mini small{display:block;font-size:.66rem;color:var(--sub);line-height:1.35}
 .hexmap{display:block;width:100%;height:auto;max-height:420px;margin:.1rem 0}
+#h3box{touch-action:none;cursor:grab;user-select:none}#h3box:active{cursor:grabbing}#h3box .hexmap{max-height:460px}
+.h3ctl{display:flex;flex-wrap:wrap;align-items:center;gap:.3rem .5rem;font-size:.75rem;color:var(--sub);margin:.1rem 0 .2rem}.h3ctl b{color:var(--ink);font-variant-numeric:tabular-nums;min-width:2.2em}.h3ctl button{font:inherit;font-size:.75rem;padding:.15rem .55rem;border:1px solid var(--rule);border-radius:999px;background:var(--sheet);color:var(--ink);cursor:pointer}
 .hleg{display:flex;flex-wrap:wrap;gap:.2rem .75rem;font-size:.68rem;color:var(--sub);margin:.3rem 0 .2rem}
 .hleg i.hx{display:inline-block;width:11px;height:11px;margin-right:.25rem;vertical-align:-1px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
 .hleg i.ln{display:inline-block;width:14px;border-top:2.2px solid var(--ink);vertical-align:3px;margin-right:.3rem}
@@ -293,7 +295,7 @@ svg text{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 "use strict";
 /* 国力年報:毎朝の集計(docs/data/stats.json)を、非公開のリポジトリからトークンで読み、盤面に描く。
    図はすべて SVG で自前に描く(外の図の道具は使わない) */
-const APP_VERSION = "2026-12-05 k27";
+const APP_VERSION = "2026-12-05 k28";
 const KEY_CONN = "kokuryoku-conn", KEY_CACHE = "kokuryoku-cache", KEY_TAB = "kokuryoku-tab", KEY_CMP = "kokuryoku-cmp", KEY_RANGE = "kokuryoku-range";
 const STATS_PATH = "docs/data/stats.json";
 const GOV_PATH = "roadmap/gov/governance.json";   // 統治の計算の結果(行軍表が書き出す)
@@ -639,25 +641,49 @@ function hexMapSvg(map, opt){
     g += glyphSvg(t, cx - sz / 2, cy - sz / 2, sz, core.length ? null : ".6"); });
   return g + "</svg>";
 }
-/* 3D:国の規模を見る。高さ = 省の支配(いちばん深い省を最大に)、維持はいちばん高い濃い芯、拡大はその外、立ち上げ中は低い斜線、失地は地面 */
-function hex3dSvg(map, doms){ const cells = Object.entries((map && map.cells) || {}); if (!cells.length) return "";
-  const s = 10, r3 = Math.sqrt(3), sq = 0.62, H = 30, P = k => { const [q, r] = k.split(",").map(Number); return [s * r3 * (q + r / 2), s * 1.5 * r]; };
+/* 3D:国の規模を見る。高さ = 省の支配(いちばん深い省を最大に)、維持はいちばん高い濃い芯、拡大はその外、立ち上げ中は低い斜線、失地は地面。
+   ドラッグで回す(左右 = 向き、上下 = 見下ろす角度)。真上(90°)まで倒すと見下ろしと同じ形になり、城壁の線も出る */
+const H3 = { yaw: 0, pitch: 38 };
+try { Object.assign(H3, JSON.parse(localStorage.getItem("kokuryoku-h3v") || "{}")); } catch (e) {}
+function hex3dSvg(map, doms, view){ const cells = Object.entries((map && map.cells) || {}); if (!cells.length) return "";
+  view = view || H3; const s = 10, r3 = Math.sqrt(3), H = 30, P = k => { const [q, r] = k.split(",").map(Number); return [s * r3 * (q + r / 2), s * 1.5 * r]; };
   const tags = Array.from(new Set(cells.map(([, v]) => v[0]))), dmax = Math.max(0, ...tags.map(t => +doms[t] || 0));
   const top = (t, k) => { const d = dmax > 0 ? Math.max(0, +doms[t] || 0) / dmax : 0, base = 3 + H * d; return k === "l" ? 0 : k === "p" ? base * .45 : k === "h" ? base : k === "k" ? base * 1.12 : 0; };
-  const hv = (x, y) => [0, 1, 2, 3, 4, 5].map(i => { const a = Math.PI / 180 * (60 * i - 30); return [x + s * .97 * Math.cos(a), y + s * .97 * Math.sin(a) * sq]; });
+  const ps0 = cells.map(([k]) => P(k)), mx = ps0.reduce((a, p) => a + p[0], 0) / ps0.length, my = ps0.reduce((a, p) => a + p[1], 0) / ps0.length;
+  const R = Math.max(...ps0.map(p => Math.hypot(p[0] - mx, p[1] - my))) + s * 1.3, ya = view.yaw * Math.PI / 180, pa = Math.max(15, Math.min(90, view.pitch)) * Math.PI / 180;
+  const sy = Math.sin(pa), cz = Math.cos(pa), cy = Math.cos(ya), sY = Math.sin(ya);
+  const rot = (x, y) => { const X = x - mx, Y = y - my; return [X * cy - Y * sY, X * sY + Y * cy]; }, pr = (x, y, z) => { const [a, b] = rot(x, y); return [a, b * sy - z * cz]; };
+  const corner = (x, y, j) => { const a = Math.PI / 180 * (60 * j - 30); return [x + s * .97 * Math.cos(a), y + s * .97 * Math.sin(a)]; };
   const poly = p => "M" + p.map(v => v[0].toFixed(1) + "," + v[1].toFixed(1)).join(" L") + "Z";
-  const pts = cells.map(([k, v]) => { const [x, y] = P(k); return [x, y * sq, top(v[0], v[1])]; }), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
-  const x0 = Math.min(...xs) - 14, x1 = Math.max(...xs) + 14, y0 = Math.min(...pts.map(p => p[1] - p[2])) - 30, y1 = Math.max(...ys) + 12;
-  let g = '<svg class="hexmap" viewBox="' + x0.toFixed(1) + " " + y0.toFixed(1) + " " + (x1 - x0).toFixed(1) + " " + (y1 - y0).toFixed(1) + '" role="img" aria-label="国の地図(3D)"><defs>' +
+  const hmax = Math.max(1, ...cells.map(([, v]) => top(v[0], v[1])));
+  const vx0 = -R, vy0 = -R * sy - (hmax + 28) * cz - 6, vh = R * sy + 8 - vy0;
+  let g = '<svg class="hexmap h3" viewBox="' + vx0.toFixed(1) + " " + vy0.toFixed(1) + " " + (2 * R).toFixed(1) + " " + vh.toFixed(1) + '" role="img" aria-label="国の地図(3D)"><defs>' +
     tags.map((t, i) => '<pattern id="h3p' + i + '" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="' + colorOf(t) + '" opacity=".45"/><rect width="2.2" height="5" fill="' + colorOf(t) + '"/></pattern>').join("") + "</defs>";
-  cells.slice().sort((a, b) => P(a[0])[1] - P(b[0])[1] || P(a[0])[0] - P(b[0])[0]).forEach(([k, v]) => {
-    const c = colorOf(v[0]), hh = top(v[0], v[1]), [x, yy] = P(k), yb = yy * sq, T = hv(x, yb - hh), B = hv(x, yb);
-    const base = v[1] === "k" ? hexMix(c, "#101010", .38) : v[1] === "h" ? c : v[1] === "p" ? hexMix(c, "#F6F3EC", .45) : "#D9D1C1";
-    if (hh > .5) [[0, 1], [1, 2], [2, 3]].forEach(([a, b], j) => { g += '<path d="' + poly([T[a], T[b], B[b], B[a]]) + '" fill="' + hexMix(base, "#000000", j === 1 ? .36 : .24) + '" stroke="' + hexMix(base, "#000000", .45) + '" stroke-width=".3"/>'; });
+  const items = cells.map(([k, v]) => { const [x, y] = P(k); return { k, v, x, y, d: rot(x, y)[1] }; }).sort((a, b) => a.d - b.d);
+  items.forEach(({ v, x, y }) => {
+    const c = colorOf(v[0]), hh = top(v[0], v[1]), base = v[1] === "k" ? hexMix(c, "#101010", .38) : v[1] === "h" ? c : v[1] === "p" ? hexMix(c, "#F6F3EC", .45) : "#D9D1C1";
+    const C = [0, 1, 2, 3, 4, 5].map(j => corner(x, y, j)), T = C.map(p => pr(p[0], p[1], hh)), B = C.map(p => pr(p[0], p[1], 0));
+    if (hh > .5 && cz > .02) for (let j = 0; j < 6; j++) {   // 見る側を向いている横の面だけ。明るさは面の向きで変える
+      const a = C[j], b = C[(j + 1) % 6], n = rot(x + (a[0] + b[0]) / 2 - x, y + (a[1] + b[1]) / 2 - y), n0 = rot(x, y), ny = n[1] - n0[1], nx = n[0] - n0[0]; if (ny <= 0) continue;
+      const lit = .2 + .22 * (1 - (nx / Math.hypot(nx, ny) + 1) / 2);
+      g += '<path d="' + poly([T[j], T[(j + 1) % 6], B[(j + 1) % 6], B[j]]) + '" fill="' + hexMix(base, "#000000", lit) + '" stroke="' + hexMix(base, "#000000", .45) + '" stroke-width=".3"/>'; }
     g += '<path d="' + poly(T) + '" fill="' + (v[1] === "p" ? "url(#h3p" + tags.indexOf(v[0]) + ")" : v[1] === "l" ? "#E2DBCD" : base) + '" stroke="#ffffffaa" stroke-width=".8"/>'; });
-  tags.forEach(t => { const mine = cells.filter(([, v]) => v[0] === t && v[1] !== "l"); if (!mine.length) return; const ps = mine.map(([k]) => P(k)), cx = ps.reduce((a, p) => a + p[0], 0) / ps.length;
-    const hi = Math.min(...mine.map(([k, v]) => P(k)[1] * sq - top(v[0], v[1]))), sz = 15; g += glyphSvg(t, cx - sz / 2, hi - sz - 6, sz); });
+  if (view.pitch >= 80) {   // 真上に近いときは、見下ろしと同じく城壁の線を出す
+    const at = new Map(cells), EN = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]], op = Math.min(1, (view.pitch - 80) / 8);
+    cells.forEach(([k, v]) => { if (!HELD(v[1])) return; const [q, r] = k.split(",").map(Number), [x, y] = P(k), hh = top(v[0], v[1]), col = hexMix(colorOf(v[0]), "#000000", .55);
+      EN.forEach(([dq, dr], j) => { const n = at.get((q + dq) + "," + (r + dr)); if (n && n[0] === v[0] && HELD(n[1])) return; const a = pr(...corner(x, y, j).map((u, ii) => ii ? u : u), hh), b0 = corner(x, y, (j + 1) % 6), b = pr(b0[0], b0[1], hh);
+        g += '<line x1="' + a[0].toFixed(1) + '" y1="' + a[1].toFixed(1) + '" x2="' + b[0].toFixed(1) + '" y2="' + b[1].toFixed(1) + '" stroke="' + col + '" stroke-width="2.6" stroke-linecap="round" opacity="' + op.toFixed(2) + '"/>'; }); }); }
+  tags.forEach(t => { const mine = cells.filter(([, v]) => v[0] === t && v[1] !== "l"); if (!mine.length) return; const ps = mine.map(([k]) => P(k)), cx = ps.reduce((a, p) => a + p[0], 0) / ps.length, cyy = ps.reduce((a, p) => a + p[1], 0) / ps.length;
+    const hi = Math.max(...mine.map(([, v]) => top(v[0], v[1]))), sz = 15, p = pr(cx, cyy, hi + 16 * cz); g += glyphSvg(t, p[0] - sz / 2, p[1] - sz / 2, sz); });
   return g + "</svg>"; }
+/* ドラッグで回す。描き直すのは地図の中だけ(ページは描き直さない) */
+function h3Mount(){ const box = document.getElementById("h3box"); if (!box || box.__h3) return; box.__h3 = 1; let st = null;
+  const draw = () => { const d = DATA, H = d && NH(d), N = (d && d.national) || {}, doms = {}; Object.entries(N.ministries || {}).forEach(([t, m]) => { doms[t] = +m.dominance || 0; }); if (H && H.map) box.innerHTML = hex3dSvg(H.map, doms, H3); const lab = document.getElementById("h3ang"); if (lab) lab.textContent = Math.round(H3.pitch) + "°"; };
+  box.addEventListener("pointerdown", e => { st = { x: e.clientX, y: e.clientY, yaw: H3.yaw, pitch: H3.pitch }; box.setPointerCapture(e.pointerId); e.preventDefault(); });
+  box.addEventListener("pointermove", e => { if (!st) return; H3.yaw = st.yaw + (e.clientX - st.x) * .5; H3.pitch = Math.max(15, Math.min(90, st.pitch + (e.clientY - st.y) * .35)); if (!box.__raf) box.__raf = requestAnimationFrame(() => { box.__raf = 0; draw(); }); });
+  const end = () => { if (!st) return; st = null; try { localStorage.setItem("kokuryoku-h3v", JSON.stringify(H3)); } catch (e) {} };
+  box.addEventListener("pointerup", end); box.addEventListener("pointercancel", end);
+  box.__draw = draw; }
 const KEY_HEX3 = "kokuryoku-hex3";
 function mapCard(d){
   const H = NH(d), N = d.national || {}; if (!H || !H.map || !H.map.cells) return '<section class="sect"><h3>国の地図</h3><div class="empty">国の地図は、毎朝の計算で国の記録が残りはじめると出ます(12/02 の朝から)。</div></section>';
@@ -665,7 +691,9 @@ function mapCard(d){
   const last = H.days.length ? H.days[H.days.length - 1].date : null, unit = H.map.unit || 2;
   const v3 = lsGet(KEY_HEX3, false), doms = {}; Object.entries(N.ministries || {}).forEach(([t, m]) => { doms[t] = +m.dominance || 0; });
   const sw = '<div class="chips" style="margin:.1rem 0 .3rem">' + [["0", "見下ろし"], ["1", "3D"]].map(([v, l]) => '<button type="button" data-hex3="' + v + '" aria-pressed="' + ((v === "1") === !!v3) + '">' + l + "</button>").join("") + "</div>";
-  return '<section class="sect"><h3>国の地図<small>六角形1つ = 土地 ' + unit + "</small></h3>" + sw + (v3 ? hex3dSvg(H.map, doms) : hexMapSvg(H.map, { last })) +
+  const v3row = v3 ? '<div class="h3ctl"><span>ドラッグで回す・上下で角度</span><b id="h3ang">' + Math.round(H3.pitch) + '°</b><button type="button" data-h3v="38">ななめ</button><button type="button" data-h3v="90">真上</button><button type="button" data-h3v="r">向きを戻す</button></div>' : "";
+  if (v3) setTimeout(h3Mount, 0);
+  return '<section class="sect"><h3>国の地図<small>六角形1つ = 土地 ' + unit + "</small></h3>" + sw + (v3 ? v3row + '<div id="h3box">' + hex3dSvg(H.map, doms, H3) + "</div>" : hexMapSvg(H.map, { last })) +
     '<div class="hleg"><span><i class="hx" style="background:#151515"></i>維持</span><span><i class="hx" style="background:#5a5550"></i>拡大</span><span><i class="hx" style="background:repeating-linear-gradient(45deg,#26221E 0 2px,#9a948c 2px 5px)"></i>立ち上げ中</span><span><i class="hx" style="background:#E5DED0"></i>失地(取ったのに失った)</span>' + (v3 ? '<span>高さ = 支配</span>' : '<span><i class="ln"></i>城壁(固まった土地のまわり)</span>') + '</div>' +
     '<div class="tri"><div>守っている<b>' + held.toFixed(0) + "</b></div><div>失地<b" + (lost > 0 ? ' class="down"' : "") + ">" + lost.toFixed(0) + '</b></div><div>取り戻すには<b class="sm">維持を立て直す</b></div></div></section>';
 }
@@ -1364,6 +1392,7 @@ async function load(){
     const ps = e.target.closest("[data-psub]"); if (ps) { lsSet(KEY_PSUB, ps.dataset.psub); render(); return; }
     const go = e.target.closest("[data-go]"); if (go) { lsSet(KEY_TAB, go.dataset.go); render(); window.scrollTo && window.scrollTo(0, 0); return; }
     const tr = e.target.closest("[data-trend]"); if (tr) { lsSet(KEY_TREND, tr.dataset.trend); render(); return; }
+    const hv = e.target.closest("[data-h3v]"); if (hv) { if (hv.dataset.h3v === "r") H3.yaw = 0; else H3.pitch = +hv.dataset.h3v; try { localStorage.setItem("kokuryoku-h3v", JSON.stringify(H3)); } catch (x) {} const b = document.getElementById("h3box"); if (b && b.__draw) b.__draw(); return; }
     const h3 = e.target.closest("[data-hex3]"); if (h3) { lsSet(KEY_HEX3, h3.dataset.hex3 === "1"); const y = scrollY; render(); scrollTo(0, y); return; }
     const fc = e.target.closest("[data-fac]"); if (fc) { lsSet(KEY_FAC, fc.dataset.fac); render(); return; }
     const rb = e.target.closest("[data-range]"); if (rb) { const R0 = DATA && rangeOf(DATA); lsSet(KEY_RANGE, rb.dataset.range === "custom" ? { mode: "custom", from: R0 && R0.from, to: R0 && R0.to } : { mode: rb.dataset.range }); render(); return; }
