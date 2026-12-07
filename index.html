@@ -258,6 +258,15 @@ svg text{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 .hleg i.hx{display:inline-block;width:11px;height:11px;margin-right:.25rem;vertical-align:-1px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
 .hleg i.ln{display:inline-block;width:14px;border-top:2.2px solid var(--ink);vertical-align:3px;margin-right:.3rem}
 .tri{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;margin-top:.35rem}.tri div{background:var(--sheet);border-radius:12px;padding:.3rem .5rem;font-size:.66rem;color:var(--sub)}.tri b{display:block;font-size:1.05rem;font-weight:800;color:var(--ink)}.tri b.sm{font-size:.8rem;line-height:1.5}
+.hxt{margin:.35rem 0 .2rem}.hxt-top{display:flex;align-items:center;gap:.4rem}
+.hxt-b{width:2.2rem;height:2.2rem;border-radius:50%;border:1.5px solid var(--rule);background:#fff;color:var(--ink);display:grid;place-items:center;padding:0}.hxt-b svg{width:1.05rem;height:1.05rem}.hxt-b:disabled{opacity:.3}
+.hxt-day{flex:1;text-align:center;line-height:1.15}.hxt-day b{display:block;font-size:1.35rem;font-weight:900;letter-spacing:.02em}.hxt-day b small{font-size:.72rem;font-weight:700;color:var(--sub);margin-left:.15rem}.hxt-day span{font-size:.68rem;color:var(--sub)}
+.hxt-play{display:flex;align-items:center;gap:.25rem;border:none;background:var(--ink);color:#fff;border-radius:999px;font:inherit;font-size:.74rem;font-weight:800;padding:.45rem .8rem .45rem .6rem}.hxt-play svg{width:.95rem;height:.95rem;fill:currentColor}.hxt-play.on{background:#B5432F}
+.hxt-rail{position:relative;margin:.55rem .2rem 0}.hxt-rail input{width:100%;margin:0;accent-color:var(--ink);position:relative;z-index:1}
+.hxt-ticks{position:absolute;left:8px;right:8px;top:50%;height:0;pointer-events:none}.hxt-ticks i{position:absolute;top:-9px;width:2px;height:6px;margin-left:-1px;background:#CFC6B6;border-radius:1px}.hxt-ticks i.ev{background:#E0A43A;height:7px;width:3px}
+.hxt-ends{display:flex;justify-content:space-between;font-size:.64rem;color:var(--sub)}
+.hxt-n{display:grid;grid-template-columns:repeat(4,1fr);gap:.3rem;margin-top:.4rem}.hxt-n div{background:var(--sheet);border-radius:10px;padding:.25rem .4rem;font-size:.62rem;color:var(--sub)}.hxt-n b{display:inline-block;font-size:1rem;font-weight:800;color:var(--ink);margin-right:.2rem}.hxt-n span{display:block}.hxt-n em{font-style:normal;font-weight:800;font-size:.7rem}.hxt-n em.up{color:#3D7A55}.hxt-n em.down{color:#B5432F}
+.hxt-ev{list-style:none;margin:.4rem 0 0;padding:0}.hxt-ev li{font-size:.76rem;padding:.2rem 0;border-top:1px dashed var(--rule)}.hxt-ev .k{display:inline-block;font-size:.62rem;font-weight:800;background:#FBEFD6;color:#9A6A00;border-radius:5px;padding:0 .3rem;margin-right:.35rem}
 .scrub{display:flex;align-items:center;gap:.5rem;font-size:.7rem;color:var(--sub);margin-top:.35rem}.scrub input{flex:1;accent-color:var(--ink)}
 .klg{display:flex;flex-wrap:wrap;gap:.15rem .7rem;font-size:.68rem;color:var(--sub);margin:.3rem 0 .1rem}.klg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:.25rem;vertical-align:-1px}.klg b{color:var(--ink)}
 .grp{font-size:.8rem;color:var(--sub);font-weight:800;letter-spacing:.08em;margin:1.3rem .2rem .3rem;display:flex;gap:.6rem;align-items:baseline}.grp small{font-weight:400;letter-spacing:0}
@@ -295,7 +304,7 @@ svg text{font-family:"M PLUS Rounded 1c","Zen Kaku Gothic New",sans-serif}
 "use strict";
 /* 国力年報:毎朝の集計(docs/data/stats.json)を、非公開のリポジトリからトークンで読み、盤面に描く。
    図はすべて SVG で自前に描く(外の図の道具は使わない) */
-const APP_VERSION = "2026-12-05 k29";
+const APP_VERSION = "2026-12-07 k30";
 const KEY_CONN = "kokuryoku-conn", KEY_CACHE = "kokuryoku-cache", KEY_TAB = "kokuryoku-tab", KEY_CMP = "kokuryoku-cmp", KEY_RANGE = "kokuryoku-range";
 const STATS_PATH = "docs/data/stats.json";
 const GOV_PATH = "roadmap/gov/governance.json";   // 統治の計算の結果(行軍表が書き出す)
@@ -603,7 +612,7 @@ function hexMapSvg(map, opt){
   opt = opt || {}; const cells = Object.entries((map && map.cells) || {}); if (!cells.length) return "";
   const s = 10, r3 = Math.sqrt(3), P = k => { const [q, r] = k.split(",").map(Number); return [s * r3 * (q + r / 2), s * 1.5 * r]; };
   const hx = (x, y, rr) => "M" + [0, 1, 2, 3, 4, 5].map(i => { const a = Math.PI / 180 * (60 * i - 30); return (x + rr * Math.cos(a)).toFixed(1) + "," + (y + rr * Math.sin(a)).toFixed(1); }).join(" L") + "Z";
-  const pts = cells.map(([k]) => P(k)), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+  const pts = cells.map(([k]) => P(k)).concat(((opt.diff && opt.diff.gone) || []).map(([k]) => P(k))).concat(opt.frame || []), xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
   const x0 = Math.min(...xs) - s * 1.2, x1 = Math.max(...xs) + s * 1.2, y0 = Math.min(...ys) - s * 1.2, y1 = Math.max(...ys) + s * 1.2;
   const tags = Array.from(new Set(cells.map(([, v]) => v[0])));
   const dates = cells.filter(([, v]) => HELD(v[1])).map(([, v]) => v[2]).sort(), dmin = dates[0], dmax = opt.last || dates[dates.length - 1];
@@ -634,6 +643,13 @@ function hexMapSvg(map, opt){
     inset.forEach(k => { const [q, r] = k.split(",").map(Number), [x, y] = P(k);
       NB.forEach(([dq, dr]) => { if (inset.has((q + dq) + "," + (r + dr))) return; const [nx, ny] = P((q + dq) + "," + (r + dr)), mx = (x + nx) / 2, my = (y + ny) / 2, a = Math.atan2(ny - y, nx - x) + Math.PI / 2, L = s * 0.57;
         g += '<line x1="' + (mx + L * Math.cos(a)).toFixed(1) + '" y1="' + (my + L * Math.sin(a)).toFixed(1) + '" x2="' + (mx - L * Math.cos(a)).toFixed(1) + '" y2="' + (my - L * Math.sin(a)).toFixed(1) + '" stroke="#26221E" stroke-width="2.2" stroke-linecap="round"/>'; }); });
+  }
+  if (opt.diff) {   // その日の変化:金の輪 = 増えた・守りに入った、赤の点線 = 失った・消えた
+    const D = opt.diff;
+    (D.gone || []).forEach(([k, v]) => { const [x, y] = P(k); g += '<path d="' + hx(x, y, s * 0.8) + '" fill="none" stroke="#B5432F" stroke-width="1.6" stroke-dasharray="2.4 1.8" opacity=".85"/>'; });
+    cells.forEach(([k]) => { const [x, y] = P(k);
+      if (D.gain.has(k)) g += '<path d="' + hx(x, y, s * 0.78) + '" fill="none" stroke="#F4B860" stroke-width="2.4"/>';
+      else if (D.lost.has(k)) g += '<path d="' + hx(x, y, s * 0.78) + '" fill="none" stroke="#B5432F" stroke-width="1.6" stroke-dasharray="2.4 1.8"/>'; });
   }
   tags.forEach(t => { const mine = cells.filter(([, v]) => v[0] === t), core = mine.filter(([, v]) => v[1] !== "l"), use = (core.length ? core : mine).map(([k]) => P(k));
     const cx = use.reduce((a, p) => a + p[0], 0) / use.length, cy = use.reduce((a, p) => a + p[1], 0) / use.length, sz = core.length ? 15 : 11;
@@ -678,24 +694,82 @@ function hex3dSvg(map, doms, view){ const cells = Object.entries((map && map.cel
   return g + "</svg>"; }
 /* ドラッグで回す。描き直すのは地図の中だけ(ページは描き直さない) */
 function h3Mount(){ const box = document.getElementById("h3box"); if (!box || box.__h3) return; box.__h3 = 1; let st = null;
-  const draw = () => { const d = DATA, H = d && NH(d), N = (d && d.national) || {}, doms = {}; Object.entries(N.ministries || {}).forEach(([t, m]) => { doms[t] = +m.dominance || 0; }); if (H && H.map) box.innerHTML = hex3dSvg(H.map, doms, H3); const lab = document.getElementById("h3ang"); if (lab) lab.textContent = Math.round(H3.pitch) + "°"; };
+  const draw = () => { const d = DATA, H = d && NH(d), N = (d && d.national) || {}, doms = {}; Object.entries(N.ministries || {}).forEach(([t, m]) => { doms[t] = +m.dominance || 0; }); if (H && H.map) box.innerHTML = hex3dSvg(mapAt(H, HXT.day), doms, H3); const lab = document.getElementById("h3ang"); if (lab) lab.textContent = Math.round(H3.pitch) + "°"; };
   box.addEventListener("pointerdown", e => { st = { x: e.clientX, y: e.clientY, yaw: H3.yaw, pitch: H3.pitch }; box.setPointerCapture(e.pointerId); e.preventDefault(); });
   box.addEventListener("pointermove", e => { if (!st) return; H3.yaw = st.yaw - (e.clientX - st.x) * .5; H3.pitch = Math.max(15, Math.min(90, st.pitch + (e.clientY - st.y) * .35)); if (!box.__raf) box.__raf = requestAnimationFrame(() => { box.__raf = 0; draw(); }); });
   const end = () => { if (!st) return; st = null; try { localStorage.setItem("kokuryoku-h3v", JSON.stringify(H3)); } catch (e) {} };
   box.addEventListener("pointerup", end); box.addEventListener("pointercancel", end);
   box.__draw = draw; }
 const KEY_HEX3 = "kokuryoku-hex3";
+/* 過去の国の地図(k30):毎朝の差分(mapd)をたどって、その日の終わりの形を出す。日付の棒で自由に見て、▶で日を追って流す */
+const HXT = { day: null, timer: 0 };
+const mapDates = H => ((H && H.mapd) || []).map(e => e.date);
+function mapAt(H, day){
+  const L = (H && H.mapd) || []; if (!L.length || !day) return H.map;
+  let cells = {}, unit = H.map.unit;
+  for (const e of L) { if (e.date > day) break; if (e.reset) cells = {}; (e.del || []).forEach(k => { delete cells[k]; }); Object.entries(e.set || {}).forEach(([k, v]) => { cells[k] = v.slice(); }); if (e.unit) unit = e.unit; }
+  return { unit, cells };
+}
+function mapDiff(a, b){   // a = 前の日、b = その日
+  const A = a.cells || {}, B = b.cells || {}, gain = new Set(), lost = new Set(), gone = [];
+  Object.entries(B).forEach(([k, v]) => { const o = A[k]; if (HELD(v[1]) && (!o || !HELD(o[1]))) gain.add(k); else if (!o && v[1] === "p") gain.add(k); else if (o && HELD(o[1]) && !HELD(v[1])) lost.add(k); });
+  Object.entries(A).forEach(([k, v]) => { if (!(k in B)) gone.push([k, v]); });
+  return { gain, lost, gone };
+}
+const HX_FR = { key: null, pts: null };
+function mapFrame(H){   // どの日も同じ枠で描く(国が枠の中で広がっていくように)
+  const ds = mapDates(H), key = ds.join(",") + "|" + Object.keys(H.map.cells || {}).length; if (HX_FR.key === key) return HX_FR.pts;
+  const all = new Set(); ds.forEach(d => Object.keys(mapAt(H, d).cells).forEach(k => all.add(k))); Object.keys(H.map.cells || {}).forEach(k => all.add(k));
+  const s = 10, r3 = Math.sqrt(3); HX_FR.key = key; HX_FR.pts = Array.from(all).map(k => { const [q, r] = k.split(",").map(Number); return [s * r3 * (q + r / 2), s * 1.5 * r]; }); return HX_FR.pts;
+}
+const HX_KIND = [["k", "維持"], ["h", "拡大"], ["p", "立ち上げ中"], ["l", "失地"]];
+function hxView(d){
+  const H = NH(d), ds = mapDates(H), last = ds[ds.length - 1], day = HXT.day && ds.includes(HXT.day) ? HXT.day : null, cur = day || last;
+  const mp = mapAt(H, day), i = ds.indexOf(cur), pv = i > 0 ? mapAt(H, ds[i - 1]) : null, diff = pv && day ? mapDiff(pv, mp) : null;
+  return { H, ds, last, day, cur, mp, pv, diff, i };
+}
+function hxMapHtml(d){
+  const V = hxView(d), N = d.national || {}, doms = {}; Object.entries(N.ministries || {}).forEach(([t, m]) => { doms[t] = +m.dominance || 0; });
+  return lsGet(KEY_HEX3, false) ? hex3dSvg(V.mp, doms, H3) : hexMapSvg(V.mp, { last: V.last, diff: V.diff, frame: V.ds.length > 1 ? mapFrame(V.H) : null });
+}
+function hxInfoHtml(d){
+  const V = hxView(d); if (V.ds.length < 2) return "";
+  const cnt = mp => { const c = { k: 0, h: 0, p: 0, l: 0 }; Object.values(mp.cells || {}).forEach(v => { c[v[1]] = (c[v[1]] || 0) + 1; }); return c; };
+  const c1 = cnt(V.mp), c0 = V.pv ? cnt(V.pv) : null;
+  const wd = x => "日月火水木金土"[new Date(x + "T00:00:00Z").getUTCDay()];
+  const ev = ((V.H.events || []).filter(e => e.date === V.cur)).slice(0, 4);
+  return '<div class="hxt"><div class="hxt-top"><button type="button" class="hxt-b" data-hxt-step="-1" aria-label="前の日"' + (V.i <= 0 ? " disabled" : "") + '><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+      '<div class="hxt-day"><b>' + md(V.cur) + "<small>(" + wd(V.cur) + ")</small></b><span>" + (V.cur === V.last ? "今の国" : (V.ds.length - 1 - V.i) + "日前の国") + "</span></div>" +
+      '<button type="button" class="hxt-b" data-hxt-step="1" aria-label="次の日"' + (V.cur === V.last ? " disabled" : "") + '><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>' +
+      '<button type="button" class="hxt-play' + (HXT.timer ? " on" : "") + '" data-hxt-play>' + (HXT.timer ? '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>止める' : '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>はじめから流す') + "</button></div>" +
+    '<div class="hxt-rail"><input type="range" min="0" max="' + (V.ds.length - 1) + '" value="' + V.i + '" data-hxt aria-label="見る日"><div class="hxt-ticks">' + V.ds.map((x, j) => '<i style="left:' + (j / (V.ds.length - 1) * 100).toFixed(2) + '%"' + ((V.H.events || []).some(e => e.date === x) ? ' class="ev"' : "") + "></i>").join("") + '</div><div class="hxt-ends"><span>' + md(V.ds[0]) + "</span><span>今</span></div></div>" +
+    '<div class="hxt-n">' + HX_KIND.map(([k, l]) => { const dv = c0 ? c1[k] - c0[k] : 0; return "<div><span>" + l + "</span><b>" + c1[k] + "</b>" + (dv ? '<em class="' + ((k === "l" ? -dv : dv) > 0 ? "up" : "down") + '">' + (dv > 0 ? "+" : "−") + Math.abs(dv) + "</em>" : "") + "</div>"; }).join("") + "</div>" +
+    (V.diff && !lsGet(KEY_HEX3, false) ? '<div class="hleg"><span><i class="hx" style="background:none;box-shadow:inset 0 0 0 2px #F4B860"></i>この日に増えた・守りに入った</span><span><i class="hx" style="background:none;box-shadow:inset 0 0 0 1.5px #B5432F"></i>この日に失った</span></div>' : "") +
+    (ev.length ? '<ul class="hxt-ev">' + ev.map(e => '<li><span class="k">' + esc(e.kind || "") + "</span>" + esc(e.text || "") + "</li>").join("") + "</ul>" : "") + "</div>";
+}
+// 地図のところだけ描き直す(ページは描き直さない:スクロールが動かないように)
+function hxDraw(){ const d = DATA; if (!d) return; const b = document.getElementById("hxbox"), f = document.getElementById("hxinfo");
+  if (b) { const h3 = document.getElementById("h3box"); if (h3 && h3.__draw) h3.__draw(); else b.innerHTML = hxMapHtml(d); }
+  const nw = document.getElementById("hxnow"); if (nw) nw.hidden = !!HXT.day;
+  if (f) { const r = f.querySelector("[data-hxt]"), had = document.activeElement === r; f.innerHTML = hxInfoHtml(d); if (had) { const r2 = f.querySelector("[data-hxt]"); if (r2) r2.focus({ preventScroll: true }); } } }
+function hxGo(j){ const H = DATA && NH(DATA), ds = mapDates(H); if (!ds.length) return; j = Math.max(0, Math.min(ds.length - 1, j)); HXT.day = j === ds.length - 1 ? null : ds[j]; hxDraw(); }
+function hxPlay(){
+  if (HXT.timer) { clearInterval(HXT.timer); HXT.timer = 0; hxDraw(); return; }
+  const H = DATA && NH(DATA), ds = mapDates(H); if (ds.length < 2) return; let j = 0; HXT.day = ds[0];
+  HXT.timer = setInterval(() => { j++; if (j >= ds.length - 1) { clearInterval(HXT.timer); HXT.timer = 0; HXT.day = null; } else HXT.day = ds[j]; hxDraw(); }, 900);
+  hxDraw();
+}
 function mapCard(d){
   const H = NH(d), N = d.national || {}; if (!H || !H.map || !H.map.cells) return '<section class="sect"><h3>国の地図</h3><div class="empty">国の地図は、毎朝の計算で国の記録が残りはじめると出ます(12/02 の朝から)。</div></section>';
   const ms = Object.values(N.ministries || {}), held = ms.reduce((a, m) => a + (m.held_v || 0) + (m.partial_v || 0), 0), lost = ms.reduce((a, m) => a + (m.lost_v || 0), 0);
-  const last = H.days.length ? H.days[H.days.length - 1].date : null, unit = H.map.unit || 2;
-  const v3 = lsGet(KEY_HEX3, false), doms = {}; Object.entries(N.ministries || {}).forEach(([t, m]) => { doms[t] = +m.dominance || 0; });
+  const unit = H.map.unit || 2, v3 = lsGet(KEY_HEX3, false);
   const sw = '<div class="chips" style="margin:.1rem 0 .3rem">' + [["0", "見下ろし"], ["1", "3D"]].map(([v, l]) => '<button type="button" data-hex3="' + v + '" aria-pressed="' + ((v === "1") === !!v3) + '">' + l + "</button>").join("") + "</div>";
   const v3row = v3 ? '<div class="h3ctl"><span>ドラッグで回す・上下で角度</span><b id="h3ang">' + Math.round(H3.pitch) + '°</b><button type="button" data-h3v="38">ななめ</button><button type="button" data-h3v="90">真上</button><button type="button" data-h3v="r">向きを戻す</button></div>' : "";
   if (v3) setTimeout(h3Mount, 0);
-  return '<section class="sect"><h3>国の地図<small>六角形1つ = 土地 ' + unit + "</small></h3>" + sw + (v3 ? v3row + '<div id="h3box">' + hex3dSvg(H.map, doms, H3) + "</div>" : hexMapSvg(H.map, { last })) +
+  return '<section class="sect"><h3>国の地図<small>六角形1つ = 土地 ' + unit + "</small></h3>" + sw + v3row + '<div id="hxbox">' + (v3 ? '<div id="h3box">' + hxMapHtml(d) + "</div>" : hxMapHtml(d)) + "</div>" +
+    '<div id="hxinfo">' + hxInfoHtml(d) + "</div>" +
     '<div class="hleg"><span><i class="hx" style="background:#151515"></i>維持</span><span><i class="hx" style="background:#5a5550"></i>拡大</span><span><i class="hx" style="background:repeating-linear-gradient(45deg,#26221E 0 2px,#9a948c 2px 5px)"></i>立ち上げ中</span><span><i class="hx" style="background:#E5DED0"></i>失地(取ったのに失った)</span>' + (v3 ? '<span>高さ = 支配</span>' : '<span><i class="ln"></i>城壁(固まった土地のまわり)</span>') + '</div>' +
-    '<div class="tri"><div>守っている<b>' + held.toFixed(0) + "</b></div><div>失地<b" + (lost > 0 ? ' class="down"' : "") + ">" + lost.toFixed(0) + '</b></div><div>取り戻すには<b class="sm">維持を立て直す</b></div></div></section>';
+    '<div class="tri" id="hxnow"' + (HXT.day ? " hidden" : "") + '><div>守っている<b>' + held.toFixed(0) + "</b></div><div>失地<b" + (lost > 0 ? ' class="down"' : "") + ">" + lost.toFixed(0) + '</b></div><div>取り戻すには<b class="sm">維持を立て直す</b></div></div></section>';
 }
 function borderCard(d){
   const H = NH(d); if (!H || !H.map || !H.map.cells || !H.days.length) return "";
@@ -1123,7 +1197,7 @@ function extraCards(d){
 }
 
 function powerTab(d){
-  return heroCard(d) + mapCard(d) + borderCard(d) + trendCard(d) + factorsCard(d) + todayCard(d) + forecastCard(d) + minsCard(d) + (typeof extraCards === "function" ? extraCards(d) : "") +
+  return heroCard(d) + mapCard(d) + trendCard(d) + factorsCard(d) + todayCard(d) + forecastCard(d) + minsCard(d) + (typeof extraCards === "function" ? extraCards(d) : "") +
     '<div class="foot">毎朝、アプリの記録から自動で集計しています。手で入れた数字はありません。</div>';
 }
 
@@ -1393,6 +1467,8 @@ async function load(){
     const go = e.target.closest("[data-go]"); if (go) { lsSet(KEY_TAB, go.dataset.go); render(); window.scrollTo && window.scrollTo(0, 0); return; }
     const tr = e.target.closest("[data-trend]"); if (tr) { lsSet(KEY_TREND, tr.dataset.trend); render(); return; }
     const hv = e.target.closest("[data-h3v]"); if (hv) { if (hv.dataset.h3v === "r") H3.yaw = 0; else H3.pitch = +hv.dataset.h3v; try { localStorage.setItem("kokuryoku-h3v", JSON.stringify(H3)); } catch (x) {} const b = document.getElementById("h3box"); if (b && b.__draw) b.__draw(); return; }
+    const hs = e.target.closest("[data-hxt-step]"); if (hs) { if (HXT.timer) { clearInterval(HXT.timer); HXT.timer = 0; } const ds = mapDates(DATA && NH(DATA)), cur = HXT.day || ds[ds.length - 1]; hxGo(ds.indexOf(cur) + +hs.dataset.hxtStep); return; }
+    if (e.target.closest("[data-hxt-play]")) { hxPlay(); return; }
     const h3 = e.target.closest("[data-hex3]"); if (h3) { lsSet(KEY_HEX3, h3.dataset.hex3 === "1"); const y = scrollY; render(); scrollTo(0, y); return; }
     const fc = e.target.closest("[data-fac]"); if (fc) { lsSet(KEY_FAC, fc.dataset.fac); render(); return; }
     const rb = e.target.closest("[data-range]"); if (rb) { const R0 = DATA && rangeOf(DATA); lsSet(KEY_RANGE, rb.dataset.range === "custom" ? { mode: "custom", from: R0 && R0.from, to: R0 && R0.to } : { mode: rb.dataset.range }); render(); return; }
@@ -1400,6 +1476,7 @@ async function load(){
     const mn = e.target.closest("[data-min]"); if (mn && curTab() === "省") { SEL = SEL === mn.dataset.min ? null : mn.dataset.min; render(); return; }
   });
   board.addEventListener("input", e => {
+    if (e.target.matches("[data-hxt]")) { if (HXT.timer) { clearInterval(HXT.timer); HXT.timer = 0; } hxGo(+e.target.value); return; }
     if (e.target.matches("[data-hexd]")) { const H = DATA && NH(DATA); if (H) { lsSet(KEY_HEXD, H.days[+e.target.value].date); const y = scrollY; render(); scrollTo(0, y); const el = document.querySelector("[data-hexd]"); if (el) el.focus({ preventScroll: true }); } }
   });
   board.addEventListener("change", e => {
